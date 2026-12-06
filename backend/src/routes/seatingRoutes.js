@@ -449,6 +449,86 @@ router.post(
   }
 );
 
+function labelFromSeatingTableId(tableId) {
+  const value = String(tableId || "").trim();
+  if (!value) return "";
+  const tagged = value.match(/(?:^|[_\-])(\d+)$/);
+  if (tagged) return tagged[1];
+  const any = value.match(/(\d+)/);
+  return any ? any[1] : "";
+}
+
+/**
+ * Repair orphaned seating assignments after a hall sketch swap.
+ * Keeps seatingTableId values that already match; remaps others by table number/label.
+ */
+router.post("/:userId/seating/repair-assignments", async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const user = await User.findById(userId).select("_id");
+    if (!user) return res.status(404).json({ message: "Client not found" });
+
+    const layout = await SeatingLayout.findOne({ userId });
+    const tables = layout?.tables || [];
+    const tableIds = new Set(tables.map((table) => String(table.tableId || "")));
+    const byLabel = new Map(
+      tables
+        .map((table) => [String(table.label || "").trim(), table])
+        .filter(([label]) => Boolean(label))
+    );
+
+    const guests = await Guest.find({ userId });
+    const seated = guests.filter((guest) => String(guest.seatingTableId || "").trim());
+    const orphans = seated.filter((guest) => !tableIds.has(String(guest.seatingTableId || "").trim()));
+
+    const assignments = [];
+    const unresolved = [];
+    for (const guest of orphans) {
+      const oldId = String(guest.seatingTableId || "").trim();
+      const label = labelFromSeatingTableId(oldId);
+      const nextTable = label ? byLabel.get(label) : null;
+      if (nextTable?.tableId) {
+        assignments.push({ guestId: guest._id, tableId: nextTable.tableId, from: oldId, label });
+      } else {
+        unresolved.push({
+          guestId: guest._id,
+          fullName: guest.fullName || "",
+          seatingTableId: oldId,
+          label
+        });
+      }
+    }
+
+    for (const item of assignments) {
+      await Guest.findOneAndUpdate(
+        { _id: item.guestId, userId },
+        {
+          $set: { seatingTableId: String(item.tableId || "").trim() },
+          $unset: { declinedWhileSeatedAt: 1 }
+        }
+      );
+    }
+
+    const refreshed = await Guest.find({ userId });
+    return res.json({
+      message: assignments.length
+        ? `שוחזרו ${assignments.length} שיבוצים לפי מספר שולחן`
+        : seated.length
+          ? "לא נמצאו שיבוצים יתומים לשחזור"
+          : "לא נמצאו שיבוצים שמורים במסד הנתונים",
+      repaired: assignments.length,
+      seatedTotal: seated.length,
+      orphanedBefore: orphans.length,
+      unresolved,
+      guests: refreshed.map(guestForSeating),
+      warnings: buildSeatingWarnings(refreshed, tables),
+      analytics: buildSeatingAnalytics(refreshed, tables)
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || "Failed to repair seating" });
+  }
+});
+
 router.patch("/:userId/seating/assign", async (req, res) => {
   try {
     const { userId } = req.params;

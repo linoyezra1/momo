@@ -341,6 +341,39 @@ export default function IlSeatingPage() {
     ]
   );
 
+  async function repairSeatingAssignmentsAsAdmin() {
+    if (!isAdminImpersonating) return;
+    const ok = window.confirm(
+      "לנסות לשחזר שיבוצים שנותקו מהשולחנות אחרי החלפת סקיצה? השיבוצים במסד הנתונים לא יימחקו — רק יחוברו מחדש לפי מספר שולחן."
+    );
+    if (!ok) return;
+    setSaving(true);
+    try {
+      const response = await api.post(`/client/${userId}/seating/repair-assignments`);
+      setGuests(response.data.guests || guests);
+      setWarnings((response.data.warnings || []).filter((item) => item.type === "overfill"));
+      if (response.data.analytics) setAnalytics(response.data.analytics);
+      const repaired = Number(response.data.repaired || 0);
+      const unresolved = Array.isArray(response.data.unresolved) ? response.data.unresolved.length : 0;
+      const seatedTotal = Number(response.data.seatedTotal || 0);
+      if (!seatedTotal) {
+        setToast("במסד אין שיבוצי שולחן שמורים — אין מה לשחזר אוטומטית");
+      } else if (repaired) {
+        setToast(
+          unresolved
+            ? `שוחזרו ${repaired} שיבוצים · ${unresolved} לא תאמו למספר שולחן בסקיצה`
+            : `שוחזרו ${repaired} שיבוצים בהצלחה`
+        );
+      } else {
+        setToast(response.data.message || "לא נמצאו שיבוצים יתומים");
+      }
+    } catch (repairError) {
+      setToast(repairError.response?.data?.message || "שחזור השיבוצים נכשל");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function uploadHallSketchAsAdmin(file) {
     if (!isAdminImpersonating || !file) return;
     setHallSketchUploading(true);
@@ -846,6 +879,13 @@ export default function IlSeatingPage() {
                 onClick={() => hallSketchFileRef.current?.click()}
               >
                 {hallSketchUploading ? "מעלה סקיצה…" : "העלאת סקיצה מעודכנת"}
+              </button>
+              <button
+                type="button"
+                disabled={saving || hallSketchUploading}
+                onClick={() => repairSeatingAssignmentsAsAdmin()}
+              >
+                שחזור שיבוצים
               </button>
             </div>
           ) : null}
