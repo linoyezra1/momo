@@ -1145,19 +1145,50 @@ router.patch("/activation-codes/:codeId", async (req, res) => {
     if (typeof req.body?.isActive === "boolean") {
       codeRecord.isActive = req.body.isActive;
     }
-    if (req.body?.remaining_credits != null && !Number.isNaN(Number(req.body.remaining_credits))) {
+
+    const hasTotal =
+      req.body?.total_credits != null && !Number.isNaN(Number(req.body.total_credits));
+    const hasRemaining =
+      req.body?.remaining_credits != null && !Number.isNaN(Number(req.body.remaining_credits));
+
+    if (hasTotal) {
+      const nextTotal = Math.max(1, Number(req.body.total_credits));
+      const delta = nextTotal - Number(codeRecord.total_credits || 0);
+      codeRecord.total_credits = nextTotal;
+      if (!hasRemaining) {
+        // Growing/shrinking the quota adjusts remaining by the same delta (clamped).
+        codeRecord.remaining_credits = Math.max(
+          0,
+          Math.min(nextTotal, Number(codeRecord.remaining_credits || 0) + delta)
+        );
+      }
+    }
+
+    if (hasRemaining) {
       const nextRemaining = Math.max(0, Number(req.body.remaining_credits));
       codeRecord.remaining_credits = nextRemaining;
       if (nextRemaining > codeRecord.total_credits) {
         codeRecord.total_credits = nextRemaining;
       }
     }
+
     if (req.body?.note != null) {
       codeRecord.note = String(req.body.note).trim();
     }
 
     await codeRecord.save();
-    return res.json({ message: "קוד עודכן", code: codeRecord });
+    return res.json({
+      message: "מכסת הקופון עודכנה",
+      code: {
+        codeId: codeRecord._id,
+        code: codeRecord.code,
+        total_credits: codeRecord.total_credits,
+        remaining_credits: codeRecord.remaining_credits,
+        isActive: codeRecord.isActive,
+        note: codeRecord.note || "",
+        createdAt: codeRecord.createdAt
+      }
+    });
   } catch (error) {
     return res.status(500).json({ message: error.message || "Failed to update activation code" });
   }

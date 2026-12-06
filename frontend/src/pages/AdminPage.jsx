@@ -340,6 +340,8 @@ export default function AdminPage() {
   const [clientQuotaSaved, setClientQuotaSaved] = useState(false);
   const [clientQuotaDraft, setClientQuotaDraft] = useState({ code: "", total_credits: "" });
   const [clientQuotaMessage, setClientQuotaMessage] = useState("");
+  const [couponEdits, setCouponEdits] = useState({});
+  const [couponSavingId, setCouponSavingId] = useState("");
   const [welcomeNotice, setWelcomeNotice] = useState("");
   const [credentialsSending, setCredentialsSending] = useState(false);
   const [credentialsNotice, setCredentialsNotice] = useState("");
@@ -694,10 +696,24 @@ ${publicEventUrl}`
     }
   };
 
+  const syncCouponEdits = (quotas = []) => {
+    const next = {};
+    for (const item of quotas) {
+      const id = String(item.codeId || item._id || item.code || "");
+      if (!id) continue;
+      next[id] = {
+        total_credits: String(item.total_credits ?? ""),
+        remaining_credits: String(item.remaining_credits ?? "")
+      };
+    }
+    setCouponEdits(next);
+  };
+
   const loadClientQuota = async (userId) => {
     if (!userId) {
       setClientQuota(null);
       setClientQuotas([]);
+      setCouponEdits({});
       return;
     }
     setClientQuotaLoading(true);
@@ -706,8 +722,10 @@ ${publicEventUrl}`
       const response = await api.get(`/admin/clients/${userId}/whatsapp-quota`);
       const quota = response.data?.quota || null;
       const quotas = response.data?.quotas || response.data?.history || [];
+      const list = Array.isArray(quotas) ? quotas : [];
       setClientQuota(quota);
-      setClientQuotas(Array.isArray(quotas) ? quotas : []);
+      setClientQuotas(list);
+      syncCouponEdits(list);
       setClientQuotaDraft({
         code: "",
         total_credits: ""
@@ -715,6 +733,7 @@ ${publicEventUrl}`
     } catch (loadError) {
       setClientQuota(null);
       setClientQuotas([]);
+      setCouponEdits({});
       setClientQuotaError(loadError.response?.data?.message || "טעינת מכסת וואטסאפ נכשלה");
     } finally {
       setClientQuotaLoading(false);
@@ -735,8 +754,10 @@ ${publicEventUrl}`
       });
       const quota = response.data?.quota || null;
       const quotas = response.data?.quotas || response.data?.history || [];
+      const list = Array.isArray(quotas) ? quotas : [];
       setClientQuota(quota);
-      setClientQuotas(Array.isArray(quotas) ? quotas : []);
+      setClientQuotas(list);
+      syncCouponEdits(list);
       setClientQuotaDraft({
         code: "",
         total_credits: ""
@@ -751,6 +772,55 @@ ${publicEventUrl}`
       setClientQuotaError(assignError.response?.data?.message || "הקצאת מכסה נכשלה");
     } finally {
       setClientQuotaLoading(false);
+    }
+  };
+
+  const updateExistingCouponQuota = async (item) => {
+    const codeId = String(item?.codeId || item?._id || "");
+    if (!codeId) return;
+    const draft = couponEdits[codeId] || {};
+    const totalCredits = Number(draft.total_credits);
+    const remainingCredits = Number(draft.remaining_credits);
+    if (!Number.isFinite(totalCredits) || totalCredits < 1) {
+      setClientQuotaError("מכסת הודעות חייבת להיות מספר חיובי");
+      return;
+    }
+    if (!Number.isFinite(remainingCredits) || remainingCredits < 0) {
+      setClientQuotaError("יתרת הודעות חייבת להיות מספר לא־שלילי");
+      return;
+    }
+    setCouponSavingId(codeId);
+    setClientQuotaError("");
+    setClientQuotaMessage("");
+    try {
+      const response = await api.patch(`/admin/activation-codes/${codeId}`, {
+        total_credits: totalCredits,
+        remaining_credits: remainingCredits
+      });
+      const updated = response.data?.code;
+      setClientQuotas((prev) => {
+        const next = prev.map((entry) =>
+          String(entry.codeId || entry._id) === codeId
+            ? {
+                ...entry,
+                total_credits: updated?.total_credits ?? totalCredits,
+                remaining_credits: updated?.remaining_credits ?? remainingCredits,
+                isActive: updated?.isActive ?? entry.isActive
+              }
+            : entry
+        );
+        syncCouponEdits(next);
+        return next;
+      });
+      if (String(clientQuota?.codeId || clientQuota?._id || "") === codeId && updated) {
+        setClientQuota((prev) => ({ ...prev, ...updated }));
+      }
+      setClientQuotaMessage(response.data?.message || `מכסת ${item.code} עודכנה`);
+      window.setTimeout(() => setClientQuotaMessage(""), 3500);
+    } catch (updateError) {
+      setClientQuotaError(updateError.response?.data?.message || "עדכון מכסת הקופון נכשל");
+    } finally {
+      setCouponSavingId("");
     }
   };
 
@@ -2490,19 +2560,87 @@ ${publicEventUrl}`
                     <h3>מכסת וואטסאפ ללקוח (Twilio)</h3>
                     <p className="us-admin-field-hint">
                       אפשר להקצות ללקוח כמה קופונים שונים במקביל (למשל קוד X עם 100 הודעות וקוד Y עם 50).
-                      כל הקצאה יוצרת קופון חדש — בלי לדרוס קופונים קיימים.
+                      כל הקצאה יוצרת קופון חדש — בלי לדרוס קופונים קיימים. ניתן גם לערוך מכסה ויתרה של קופון קיים.
                     </p>
                     {clientQuotaLoading ? <p className="us-admin-empty">טוען מכסה…</p> : null}
                     {clientQuotas.length ? (
                       <ul className="us-admin-coupon-list">
-                        {clientQuotas.map((item) => (
-                          <li key={item.codeId || item.code} className={!item.isActive ? "is-inactive" : ""}>
-                            <strong>{item.code}</strong>
-                            {" · "}
-                            נותרו <strong>{item.remaining_credits}</strong> / {item.total_credits}
-                            {!item.isActive ? " · לא פעיל" : item.remaining_credits <= 0 ? " · מוצה" : " · פעיל"}
-                          </li>
-                        ))}
+                        {clientQuotas.map((item) => {
+                          const codeId = String(item.codeId || item._id || item.code || "");
+                          const edit = couponEdits[codeId] || {
+                            total_credits: String(item.total_credits ?? ""),
+                            remaining_credits: String(item.remaining_credits ?? "")
+                          };
+                          const saving = couponSavingId === codeId;
+                          const dirty =
+                            Number(edit.total_credits) !== Number(item.total_credits) ||
+                            Number(edit.remaining_credits) !== Number(item.remaining_credits);
+                          return (
+                            <li
+                              key={codeId}
+                              className={`us-admin-coupon-row${!item.isActive ? " is-inactive" : ""}`}
+                            >
+                              <div className="us-admin-coupon-row__meta">
+                                <strong>{item.code}</strong>
+                                <span>
+                                  {!item.isActive
+                                    ? "לא פעיל"
+                                    : Number(item.remaining_credits) <= 0
+                                      ? "מוצה"
+                                      : "פעיל"}
+                                </span>
+                              </div>
+                              <div className="us-admin-coupon-row__fields">
+                                <label className="us-admin-coupon-row__field">
+                                  <span>יתרה</span>
+                                  <input
+                                    className="us-admin-field-input"
+                                    type="number"
+                                    min="0"
+                                    value={edit.remaining_credits}
+                                    onChange={(event) =>
+                                      setCouponEdits((prev) => ({
+                                        ...prev,
+                                        [codeId]: {
+                                          ...edit,
+                                          remaining_credits: event.target.value
+                                        }
+                                      }))
+                                    }
+                                    disabled={saving || clientQuotaLoading}
+                                  />
+                                </label>
+                                <label className="us-admin-coupon-row__field">
+                                  <span>מכסה</span>
+                                  <input
+                                    className="us-admin-field-input"
+                                    type="number"
+                                    min="1"
+                                    value={edit.total_credits}
+                                    onChange={(event) =>
+                                      setCouponEdits((prev) => ({
+                                        ...prev,
+                                        [codeId]: {
+                                          ...edit,
+                                          total_credits: event.target.value
+                                        }
+                                      }))
+                                    }
+                                    disabled={saving || clientQuotaLoading}
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  className="us-admin-btn us-admin-btn--secondary"
+                                  disabled={saving || clientQuotaLoading || !dirty}
+                                  onClick={() => updateExistingCouponQuota(item)}
+                                >
+                                  {saving ? "שומר…" : "שמירת מכסה"}
+                                </button>
+                              </div>
+                            </li>
+                          );
+                        })}
                       </ul>
                     ) : (
                       <p className="us-admin-field-hint">ללקוח זה עדיין אין קופונים.</p>
