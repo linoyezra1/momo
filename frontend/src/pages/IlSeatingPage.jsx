@@ -9,10 +9,15 @@ import IlSeatingTableDetail from "../il/seating/IlSeatingTableDetail.jsx";
 import IlSeatingTableEditModal from "../il/seating/IlSeatingTableEditModal.jsx";
 import { TABLE_SHAPES, VENUE_ELEMENT_TYPES, getVenueElementDefaults } from "../il/seating/seatingConstants.js";
 import { buildSeatingExportRows, formatTableDisplayLabel, makeSeatingId } from "../il/seating/ilSeatingUtils.js";
-import { resolveHallPresetByVenueName } from "../il/seating/hallPresets/index.js";
+import {
+  listHallPresets,
+  resolveHallPresetById,
+  resolveHallPresetByVenueName
+} from "../il/seating/hallPresets/index.js";
 import { useSeatingDragAutoScroll } from "../il/seating/useSeatingDragAutoScroll.js";
 import { useSeatingTouchDrag } from "../il/seating/useSeatingTouchDrag.js";
 import { useEventWorkspace } from "../utils/useEventWorkspace.js";
+import { getImpersonationSession } from "../utils/impersonation.js";
 import TableDispatchFeatureLockedNotice from "../components/TableDispatchFeatureLockedNotice.jsx";
 import CouponCodeField from "../components/CouponCodeField.jsx";
 import "../us/client-portal.css";
@@ -132,11 +137,22 @@ export default function IlSeatingPage() {
     };
   }, [analytics, guestsWithLabels, tables.length]);
 
+  const isAdminImpersonating = useMemo(() => {
+    const session = getImpersonationSession();
+    return Boolean(session && String(session.userId) === String(userId));
+  }, [userId]);
+
+  const hallPresetOptions = useMemo(() => listHallPresets(), []);
+
   const matchedHallPreset = useMemo(
     () => resolveHallPresetByVenueName(eventInfo?.venueName),
     [eventInfo?.venueName]
   );
-  const isHallSimulation = Boolean(matchedHallPreset);
+  const activeHallPreset = useMemo(
+    () => resolveHallPresetById(hallPresetId) || matchedHallPreset,
+    [hallPresetId, matchedHallPreset]
+  );
+  const isHallSimulation = Boolean(activeHallPreset && backgroundImageUrl);
 
   const loadSeating = useCallback(async () => {
     setLoading(true);
@@ -144,10 +160,11 @@ export default function IlSeatingPage() {
     try {
       const response = await api.get(`/client/${userId}/seating`);
       const event = response.data.event || null;
-      const preset = resolveHallPresetByVenueName(event?.venueName);
+      const venuePreset = resolveHallPresetByVenueName(event?.venueName);
       const loadedPresetId = response.data.layout?.hallPresetId || response.data.hallPresetId || "";
       const loadedBackground =
         response.data.layout?.backgroundImageUrl || response.data.backgroundImageUrl || "";
+      const savedPreset = resolveHallPresetById(loadedPresetId);
 
       setGuests(response.data.guests || []);
       setAnalytics(response.data.analytics || null);
@@ -156,41 +173,41 @@ export default function IlSeatingPage() {
       setTableDispatch(response.data.tableDispatch || null);
       setEventInfo(event);
 
-      if (preset) {
+      // Prefer a saved hall layout (including admin override) over venue-name auto-match.
+      if (savedPreset && loadedBackground) {
         setViewMode("canvas");
-        if (loadedPresetId === preset.id && loadedBackground) {
-          setTables(response.data.layout?.tables || response.data.tables || []);
-          setVenueElements(response.data.layout?.venueElements || response.data.venueElements || []);
-          setBackgroundImageUrl(loadedBackground);
-          setCanvasWidth(Number(response.data.layout?.canvasWidth || response.data.canvasWidth || 0));
-          setCanvasHeight(Number(response.data.layout?.canvasHeight || response.data.canvasHeight || 0));
-          setHallPresetId(loadedPresetId);
-        } else {
-          const layout = preset.buildLayout();
-          const seatedIds = (response.data.guests || [])
-            .filter((guest) => guest.seatingTableId)
-            .map((guest) => guest._id)
-            .filter(Boolean);
-          if (seatedIds.length) {
-            const cleared = await api.patch(`/client/${userId}/seating/assign`, {
-              unassignGuestIds: seatedIds
-            });
-            setGuests(cleared.data.guests || response.data.guests || []);
-            setAnalytics(cleared.data.analytics || response.data.analytics || null);
-            setWarnings(
-              (cleared.data.warnings || response.data.warnings || []).filter(
-                (item) => item.type === "overfill"
-              )
-            );
-          }
-          setTables(layout.tables);
-          setVenueElements(layout.venueElements);
-          setBackgroundImageUrl(layout.backgroundImageUrl);
-          setCanvasWidth(layout.canvasWidth);
-          setCanvasHeight(layout.canvasHeight);
-          setHallPresetId(layout.hallPresetId);
-          await api.put(`/client/${userId}/seating/layout`, layout);
+        setTables(response.data.layout?.tables || response.data.tables || []);
+        setVenueElements(response.data.layout?.venueElements || response.data.venueElements || []);
+        setBackgroundImageUrl(loadedBackground);
+        setCanvasWidth(Number(response.data.layout?.canvasWidth || response.data.canvasWidth || 0));
+        setCanvasHeight(Number(response.data.layout?.canvasHeight || response.data.canvasHeight || 0));
+        setHallPresetId(loadedPresetId);
+      } else if (venuePreset) {
+        setViewMode("canvas");
+        const layout = venuePreset.buildLayout();
+        const seatedIds = (response.data.guests || [])
+          .filter((guest) => guest.seatingTableId)
+          .map((guest) => guest._id)
+          .filter(Boolean);
+        if (seatedIds.length) {
+          const cleared = await api.patch(`/client/${userId}/seating/assign`, {
+            unassignGuestIds: seatedIds
+          });
+          setGuests(cleared.data.guests || response.data.guests || []);
+          setAnalytics(cleared.data.analytics || response.data.analytics || null);
+          setWarnings(
+            (cleared.data.warnings || response.data.warnings || []).filter(
+              (item) => item.type === "overfill"
+            )
+          );
         }
+        setTables(layout.tables);
+        setVenueElements(layout.venueElements);
+        setBackgroundImageUrl(layout.backgroundImageUrl);
+        setCanvasWidth(layout.canvasWidth);
+        setCanvasHeight(layout.canvasHeight);
+        setHallPresetId(layout.hallPresetId);
+        await api.put(`/client/${userId}/seating/layout`, layout);
       } else {
         setTables(response.data.layout?.tables || response.data.tables || []);
         setVenueElements(response.data.layout?.venueElements || response.data.venueElements || []);
@@ -221,38 +238,9 @@ export default function IlSeatingPage() {
   }, [loadSeating]);
 
   useEffect(() => {
-    if (!matchedHallPreset) return;
+    if (!isHallSimulation) return;
     if (viewMode !== "canvas") setViewMode("canvas");
-  }, [matchedHallPreset, viewMode]);
-
-  useEffect(() => {
-    if (loading || !matchedHallPreset) return;
-    if (hallPresetId === matchedHallPreset.id && backgroundImageUrl) return;
-    let cancelled = false;
-    (async () => {
-      const layout = matchedHallPreset.buildLayout();
-      if (cancelled) return;
-      setTables(layout.tables);
-      setVenueElements(layout.venueElements);
-      setBackgroundImageUrl(layout.backgroundImageUrl);
-      setCanvasWidth(layout.canvasWidth);
-      setCanvasHeight(layout.canvasHeight);
-      setHallPresetId(layout.hallPresetId);
-      setSaving(true);
-      try {
-        await api.put(`/client/${userId}/seating/layout`, layout);
-      } catch (saveError) {
-        if (!cancelled) {
-          setToast(saveError.response?.data?.message || "טעינת הדמיית האולם נכשלה");
-        }
-      } finally {
-        if (!cancelled) setSaving(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [backgroundImageUrl, hallPresetId, loading, matchedHallPreset, userId]);
+  }, [isHallSimulation, viewMode]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -274,26 +262,31 @@ export default function IlSeatingPage() {
     async (patch) => {
       const nextTables = patch.tables ?? tables;
       const nextVenueElements = patch.venueElements ?? venueElements;
-      const nextBackgroundImageUrl = isHallSimulation
-        ? patch.backgroundImageUrl !== undefined
-          ? patch.backgroundImageUrl
-          : backgroundImageUrl
-        : "";
-      const nextCanvasWidth = isHallSimulation
-        ? patch.canvasWidth !== undefined
-          ? patch.canvasWidth
-          : canvasWidth
-        : 0;
-      const nextCanvasHeight = isHallSimulation
-        ? patch.canvasHeight !== undefined
-          ? patch.canvasHeight
-          : canvasHeight
-        : 0;
-      const nextHallPresetId = isHallSimulation
-        ? patch.hallPresetId !== undefined
-          ? patch.hallPresetId
-          : hallPresetId
-        : "";
+      const nextHallPresetId =
+        patch.hallPresetId !== undefined
+          ? String(patch.hallPresetId || "")
+          : isHallSimulation
+            ? hallPresetId
+            : "";
+      const hallActive = Boolean(nextHallPresetId);
+      const nextBackgroundImageUrl =
+        patch.backgroundImageUrl !== undefined
+          ? String(patch.backgroundImageUrl || "")
+          : hallActive
+            ? backgroundImageUrl
+            : "";
+      const nextCanvasWidth =
+        patch.canvasWidth !== undefined
+          ? Number(patch.canvasWidth) || 0
+          : hallActive
+            ? canvasWidth
+            : 0;
+      const nextCanvasHeight =
+        patch.canvasHeight !== undefined
+          ? Number(patch.canvasHeight) || 0
+          : hallActive
+            ? canvasHeight
+            : 0;
       setTables(nextTables);
       setVenueElements(nextVenueElements);
       setBackgroundImageUrl(nextBackgroundImageUrl);
@@ -313,6 +306,7 @@ export default function IlSeatingPage() {
         setWarnings((response.data.warnings || []).filter((item) => item.type === "overfill"));
       } catch (saveError) {
         setToast(saveError.response?.data?.message || "שמירת פריסה נכשלה");
+        throw saveError;
       } finally {
         setSaving(false);
       }
@@ -328,6 +322,88 @@ export default function IlSeatingPage() {
       venueElements
     ]
   );
+
+  async function applyHallPresetAsAdmin(presetId) {
+    if (!isAdminImpersonating) return;
+    const nextId = String(presetId || "").trim();
+
+    if (!nextId) {
+      const ok = window.confirm(
+        "להסיר את סקיצת האולם ולחזור לפריסה חופשית? השיבוצים לשולחנות יישמרו."
+      );
+      if (!ok) return;
+      try {
+        // Keep current tables/IDs so existing seatingTableId links stay valid.
+        await saveLayout({
+          tables,
+          venueElements,
+          backgroundImageUrl: "",
+          canvasWidth: 0,
+          canvasHeight: 0,
+          hallPresetId: ""
+        });
+        setToast("סקיצת האולם הוסרה · השיבוצים נשמרו");
+      } catch {
+        /* toast already set */
+      }
+      return;
+    }
+
+    const preset = resolveHallPresetById(nextId);
+    if (!preset) {
+      setToast("סקיצת האולם לא נמצאה");
+      return;
+    }
+    if (nextId === hallPresetId && backgroundImageUrl) {
+      setToast(`סקיצת ${preset.name} כבר פעילה`);
+      return;
+    }
+
+    const ok = window.confirm(
+      `להחליף לסקיצת אולם "${preset.name}"? השיבוצים יישמרו לפי מספרי השולחנות (אפשר להזיז אחר כך).`
+    );
+    if (!ok) return;
+
+    try {
+      setSaving(true);
+      const layout = preset.buildLayout();
+      const oldById = new Map(tables.map((table) => [table.tableId, table]));
+      const newByLabel = new Map(
+        (layout.tables || []).map((table) => [String(table.label || "").trim(), table])
+      );
+
+      // Remap seated guests to the new sketch by matching table numbers/labels.
+      const remaps = guests
+        .filter((guest) => guest.seatingTableId)
+        .map((guest) => {
+          const oldTable = oldById.get(guest.seatingTableId);
+          const label = String(oldTable?.label || "").trim();
+          const nextTable = label ? newByLabel.get(label) : null;
+          if (!nextTable || nextTable.tableId === guest.seatingTableId) return null;
+          return { guestId: guest._id, tableId: nextTable.tableId };
+        })
+        .filter(Boolean);
+
+      setViewMode("canvas");
+      setActiveTableId("");
+      await saveLayout(layout);
+
+      if (remaps.length) {
+        const response = await api.patch(`/client/${userId}/seating/assign`, {
+          assignments: remaps
+        });
+        setGuests(response.data.guests || []);
+        setWarnings((response.data.warnings || []).filter((item) => item.type === "overfill"));
+        setAnalytics(response.data.analytics || null);
+      }
+
+      setToast(`הוחלפה סקיצת אולם: ${preset.name} · השיבוצים נשמרו`);
+    } catch (applyError) {
+      setToast(applyError.response?.data?.message || "החלפת סקיצת האולם נכשלה");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function assignGuests(guestIds, tableId) {
     if (!guestIds.length || !tableId) return;
@@ -643,7 +719,7 @@ export default function IlSeatingPage() {
         <div className="il-seat-toolbox" aria-label="הוספת שולחנות ואלמנטים">
           {isHallSimulation ? (
             <div className="il-seat-toolbox__group">
-              <span>הדמיית אולם {matchedHallPreset.name}</span>
+              <span>הדמיית אולם {activeHallPreset?.name || matchedHallPreset?.name}</span>
             </div>
           ) : (
             <>
@@ -673,6 +749,25 @@ export default function IlSeatingPage() {
               ) : null}
             </>
           )}
+          {isAdminImpersonating ? (
+            <div className="il-seat-toolbox__group il-seat-toolbox__group--admin-hall">
+              <span>סקיצת אולם (אדמין)</span>
+              <select
+                className="il-seat-hall-select"
+                aria-label="החלפת סקיצת אולם"
+                value={hallPresetId || ""}
+                disabled={saving}
+                onChange={(event) => applyHallPresetAsAdmin(event.target.value)}
+              >
+                <option value="">בלי סקיצה · פריסה חופשית</option>
+                {hallPresetOptions.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <button type="button" className="il-seat-toolbox__primary" onClick={() => openDispatchModal()}>
             <Send size={15} aria-hidden="true" />
             שלח למוזמן מס׳ שולחן

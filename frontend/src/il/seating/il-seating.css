@@ -232,6 +232,24 @@
   font-weight: 700;
 }
 
+.il-seat-toolbox__group--admin-hall {
+  border: 1px dashed #c4b5a5;
+  border-radius: 0.65rem;
+  padding: 0.35rem 0.55rem;
+  background: #fffaf5;
+}
+
+.il-seat-hall-select {
+  min-width: 11rem;
+  max-width: 100%;
+  border: 1px solid #e0d5cb;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #2f2a26;
+  font-size: 0.86rem;
+  padding: 0.35rem 0.55rem;
+}
+
 .il-seat-toolbox__group button,
 .il-seat-toolbox__primary,
 .il-seat-actions-menu__trigger {

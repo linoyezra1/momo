@@ -57,6 +57,24 @@ export function resolveHallPresetByVenueName(venueName) {
   );
 }
 
+export function resolveHallPresetById(presetId) {
+  const id = String(presetId || "").trim();
+  if (!id) return null;
+  return HALL_PRESETS.find((preset) => preset.id === id) || null;
+}
+
+/** Presets available for admin hall-sketch switching in the seating UI. */
+export function listHallPresets() {
+  return HALL_PRESETS.map((preset) => ({
+    id: preset.id,
+    name: preset.name,
+    backgroundImageUrl: preset.backgroundImageUrl,
+    canvasWidth: preset.canvasWidth,
+    canvasHeight: preset.canvasHeight,
+    buildLayout: preset.buildLayout
+  }));
+}
+
 export {
   BASICO_HALL,
   buildBasicoLayout,
