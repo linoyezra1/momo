@@ -57,9 +57,16 @@ export function resolveHallPresetByVenueName(venueName) {
   );
 }
 
+/** Older saved layout ids → current preset id (forces sketch refresh). */
+const HALL_PRESET_ID_ALIASES = {
+  gaia: "gaia-v3",
+  "gaia-v2": "gaia-v3"
+};
+
 export function resolveHallPresetById(presetId) {
-  const id = String(presetId || "").trim();
-  if (!id) return null;
+  const raw = String(presetId || "").trim();
+  if (!raw) return null;
+  const id = HALL_PRESET_ID_ALIASES[raw] || raw;
   return HALL_PRESETS.find((preset) => preset.id === id) || null;
 }
 

@@ -168,6 +168,8 @@ export default function IlSeatingPage() {
         response.data.layout?.backgroundImageUrl || response.data.backgroundImageUrl || "";
       const savedPreset = resolveHallPresetById(loadedPresetId);
       const hasSavedHallSketch = Boolean(loadedBackground && loadedPresetId);
+      const needsPresetMigration =
+        Boolean(savedPreset) && loadedPresetId && savedPreset.id !== loadedPresetId;
 
       setGuests(response.data.guests || []);
       setAnalytics(response.data.analytics || null);
@@ -176,8 +178,47 @@ export default function IlSeatingPage() {
       setTableDispatch(response.data.tableDispatch || null);
       setEventInfo(event);
 
-      // Prefer saved hall layout (preset or custom uploaded sketch) over venue auto-match.
-      if (hasSavedHallSketch || (savedPreset && loadedBackground)) {
+      // Migrate legacy hall preset ids (e.g. gaia-v2 → gaia-v3) without clearing seating.
+      if (needsPresetMigration) {
+        setViewMode("canvas");
+        const layout = savedPreset.buildLayout();
+        const oldTables = response.data.layout?.tables || response.data.tables || [];
+        const oldById = new Map(oldTables.map((table) => [table.tableId, table]));
+        const newByLabel = new Map(
+          (layout.tables || []).map((table) => [String(table.label || "").trim(), table])
+        );
+        const remaps = (response.data.guests || [])
+          .filter((guest) => guest.seatingTableId)
+          .map((guest) => {
+            const oldTable = oldById.get(guest.seatingTableId);
+            const label = String(oldTable?.label || "").trim();
+            const nextTable = label ? newByLabel.get(label) : null;
+            if (!nextTable || nextTable.tableId === guest.seatingTableId) return null;
+            return { guestId: guest._id, tableId: nextTable.tableId };
+          })
+          .filter(Boolean);
+
+        setTables(layout.tables);
+        setVenueElements(layout.venueElements);
+        setBackgroundImageUrl(layout.backgroundImageUrl);
+        setCanvasWidth(layout.canvasWidth);
+        setCanvasHeight(layout.canvasHeight);
+        setHallPresetId(layout.hallPresetId);
+        await api.put(`/client/${userId}/seating/layout`, layout);
+        if (remaps.length) {
+          const remapped = await api.patch(`/client/${userId}/seating/assign`, {
+            assignments: remaps
+          });
+          setGuests(remapped.data.guests || response.data.guests || []);
+          setAnalytics(remapped.data.analytics || response.data.analytics || null);
+          setWarnings(
+            (remapped.data.warnings || response.data.warnings || []).filter(
+              (item) => item.type === "overfill"
+            )
+          );
+        }
+      } else if (hasSavedHallSketch || (savedPreset && loadedBackground)) {
+        // Prefer saved hall layout (preset or custom uploaded sketch) over venue auto-match.
         setViewMode("canvas");
         setTables(response.data.layout?.tables || response.data.tables || []);
         setVenueElements(response.data.layout?.venueElements || response.data.venueElements || []);
