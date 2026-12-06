@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+﻿import mongoose from "mongoose";
 
 const eventSchema = new mongoose.Schema(
   {
@@ -48,6 +48,7 @@ const eventSchema = new mongoose.Schema(
         "michl_quick_reply_waze",
         "remmber_day_and_waze",
         "remmber_day_waze_bit_bride_number_table",
+        "remmber_day_waze_bit_gift_paybox",
         "2_card_buttons",
         "2_card_no_yes_add_to_calendar",
         "thank_you_after_event"
@@ -80,6 +81,10 @@ const eventSchema = new mongoose.Schema(
     /** Bit payment deep links for wedding gift Quick Reply buttons (BIT_BRIDE / BIT_GROOM) */
     bitLinkBride: { type: String, trim: true, default: "" },
     bitLinkGroom: { type: String, trim: true, default: "" },
+    /** Unisex Bit gift link for BIT_UNSEX Quick Reply (no bride/groom split) */
+    bitLinkUnisex: { type: String, trim: true, default: "" },
+    /** PayBox gift link for PAYBOX Quick Reply */
+    payboxLink: { type: String, trim: true, default: "" },
     /** RSVP: ask guests about food allergies / sensitivities */
     foodSensitivitiesEnabled: { type: Boolean, default: false },
     /** Outgoing messages greet the guest by the first word of their name only. */
@@ -115,6 +120,7 @@ const includedFeaturesSchema = new mongoose.Schema(
         "michl_quick_reply_waze",
         "remmber_day_and_waze",
         "remmber_day_waze_bit_bride_number_table",
+        "remmber_day_waze_bit_gift_paybox",
         "2_card_buttons",
         "2_card_no_yes_add_to_calendar",
         "thank_you_after_event"

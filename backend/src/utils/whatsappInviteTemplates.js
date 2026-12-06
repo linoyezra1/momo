@@ -1,4 +1,4 @@
-/**
+﻿/**
  * WhatsApp invite template registry (Twilio Content SIDs + variable maps).
  * Admin selects one mode per event/package via `whatsappInviteTemplate`.
  */
@@ -14,13 +14,14 @@ export const WHATSAPP_INVITE_TEMPLATE_IDS = [
   "michl_quick_reply_waze",
   "remmber_day_and_waze",
   "remmber_day_waze_bit_bride_number_table",
+  "remmber_day_waze_bit_gift_paybox",
   "2_card_buttons",
   "2_card_no_yes_add_to_calendar",
   "thank_you_after_event"
 ];
 
 /**
- * @typedef {"standard"|"buttons_qr"|"card_direct_rsvp_buttons"|"card_buttons"|"card_view_invite_button"|"card_buttons_special_requests"|"michl_card_buttons"|"michl_quick_reply_waze"|"remmber_day_and_waze"|"remmber_day_waze_bit_bride_number_table"|"2_card_buttons"|"2_card_no_yes_add_to_calendar"|"thank_you_after_event"} WhatsAppInviteTemplateId
+ * @typedef {"standard"|"buttons_qr"|"card_direct_rsvp_buttons"|"card_buttons"|"card_view_invite_button"|"card_buttons_special_requests"|"michl_card_buttons"|"michl_quick_reply_waze"|"remmber_day_and_waze"|"remmber_day_waze_bit_bride_number_table"|"remmber_day_waze_bit_gift_paybox"|"2_card_buttons"|"2_card_no_yes_add_to_calendar"|"thank_you_after_event"} WhatsAppInviteTemplateId
  */
 
 export const WHATSAPP_INVITE_TEMPLATE_OPTIONS = [
@@ -90,6 +91,13 @@ export const WHATSAPP_INVITE_TEMPLATE_OPTIONS = [
       "תמונה + מלל + מספר שולחן ({{6}}) + 2 כפתורי מענה: ניווט Waze (WAZE_REQUEST) ומתנה בביט לכלה (BIT_BRIDE). דורשת תמונת כיסוי וקישור ביט לכלה באדמין."
   },
   {
+    id: "remmber_day_waze_bit_gift_paybox",
+    label: "תזכורת יום האירוע (ללא מספר שולחן) – Waze + ביט כללי + PayBox",
+    badge: "Waze + ביט כללי + PayBox",
+    adminHint:
+      "תזכורת יום האירוע (ללא מספר שולחן) – כוללת כפתור ניווט ב-Waze, מתנה ב-Bit (כללי – ללא הפרדה בין חתן לכלה) ומתנה ב-PayBox."
+  },
+  {
     id: "2_card_buttons",
     label: "תמונה + מלל + 2 כפתורים + כפתור WAZE הודעה לבוט",
     badge: "2 כפתורים + WAZE לבוט",
@@ -135,6 +143,9 @@ export const REMMBER_DAY_AND_WAZE_CONTENT_SID_DEFAULT = "HX32b5b53bf81d0fa8fef1c
 /** Reminder card + WAZE_REQUEST + BIT_BRIDE + table number {{6}} */
 export const REMMBER_DAY_WAZE_BIT_BRIDE_NUMBER_TABLE_CONTENT_SID_DEFAULT =
   "HX1d35775a8cafc8bb77e9a30b1dbad8f8";
+/** Reminder card + WAZE_REQUEST + BIT_UNSEX + PAYBOX (no table): remmber_day_waze_bit_gift_paybox */
+export const REMMBER_DAY_WAZE_BIT_GIFT_PAYBOX_CONTENT_SID_DEFAULT =
+  "HX79173b41ac9a30ac6a59fb41f7268651";
 /** 2 QR + Waze URL in body (no URL button): Twilio copy_2_card_buttons */
 export const TWO_CARD_BUTTONS_CONTENT_SID_DEFAULT = "HXe6e42257c3fba04996d47e9bf0c77d91";
 /** 3 QR (yes/no/calendar): Twilio 2_card_no_yes_add_to_calendar (approved) */
@@ -262,6 +273,19 @@ const TEMPLATE_FIELD_KEYS = {
     tableNumber: "6"
   },
   /**
+   * remmber_day_waze_bit_gift_paybox (approved HX79173b41ac9a30ac6a59fb41f7268651)
+   * Body: {{1}} name · {{2}} opening · {{3}} venue · {{4}} closing
+   * Media {{5}} · no table number
+   * QR: WAZE_REQUEST · BIT_UNSEX · PAYBOX
+   */
+  remmber_day_waze_bit_gift_paybox: {
+    guestName: "1",
+    customOpeningText: "2",
+    eventDateTimeLocation: "3",
+    closingSignOff: "4",
+    mediaPath: "5"
+  },
+  /**
    * 2_card_buttons → Twilio Content "copy_2_card_buttons"
    * (SID HXe6e42257c3fba04996d47e9bf0c77d91). 2 QR only; Waze URL in body text.
    * Body: {{1}} name · {{2}} opening · {{3}} details ·
@@ -368,6 +392,7 @@ export function isCardInviteTemplate(templateId) {
     templateId === "michl_quick_reply_waze" ||
     templateId === "remmber_day_and_waze" ||
     templateId === "remmber_day_waze_bit_bride_number_table" ||
+    templateId === "remmber_day_waze_bit_gift_paybox" ||
     templateId === "2_card_buttons" ||
     templateId === "2_card_no_yes_add_to_calendar"
   );
@@ -387,7 +412,8 @@ export function getTemplateVariableKeys(templateId) {
 }
 
 export function templateRequiresCoverMedia(templateId) {
-  return isCardInviteTemplate(templateId);
+  // Only require cover when the Twilio template actually takes a media variable.
+  return Boolean(getTemplateFieldKeyMap(templateId)?.mediaPath);
 }
 
 /** Templates with BIT_BRIDE Quick Reply — require event.bitLinkBride before send. */
@@ -398,6 +424,16 @@ const TEMPLATES_REQUIRING_BIT_BRIDE = new Set([
 /** Templates with BIT_GROOM Quick Reply — require event.bitLinkGroom before send. */
 const TEMPLATES_REQUIRING_BIT_GROOM = new Set([]);
 
+/** Templates with BIT_UNSEX Quick Reply — require event.bitLinkUnisex before send. */
+const TEMPLATES_REQUIRING_BIT_UNISEX = new Set([
+  "remmber_day_waze_bit_gift_paybox"
+]);
+
+/** Templates with PAYBOX Quick Reply — require event.payboxLink before send. */
+const TEMPLATES_REQUIRING_PAYBOX = new Set([
+  "remmber_day_waze_bit_gift_paybox"
+]);
+
 export function templateRequiresBitBrideLink(templateId) {
   return TEMPLATES_REQUIRING_BIT_BRIDE.has(String(templateId || "").trim());
 }
@@ -406,21 +442,45 @@ export function templateRequiresBitGroomLink(templateId) {
   return TEMPLATES_REQUIRING_BIT_GROOM.has(String(templateId || "").trim());
 }
 
+export function templateRequiresBitUnisexLink(templateId) {
+  return TEMPLATES_REQUIRING_BIT_UNISEX.has(String(templateId || "").trim());
+}
+
+export function templateRequiresPayboxLink(templateId) {
+  return TEMPLATES_REQUIRING_PAYBOX.has(String(templateId || "").trim());
+}
+
 /**
- * Hebrew block message when a Bit Quick Reply template is selected but links are missing.
+ * Hebrew block message when a Bit/PayBox Quick Reply template is selected but links are missing.
  * Empty string = OK to send.
  */
 export function getMissingBitLinkMessage(event = {}, templateId = "") {
   const id = String(templateId || resolveWhatsAppInviteTemplateId(event) || "").trim();
   const needsBride = templateRequiresBitBrideLink(id);
   const needsGroom = templateRequiresBitGroomLink(id);
-  if (!needsBride && !needsGroom) return "";
+  const needsUnisex = templateRequiresBitUnisexLink(id);
+  const needsPaybox = templateRequiresPayboxLink(id);
+  if (!needsBride && !needsGroom && !needsUnisex && !needsPaybox) return "";
 
   const hasBride = Boolean(String(event?.bitLinkBride || "").trim());
   const hasGroom = Boolean(String(event?.bitLinkGroom || "").trim());
+  const hasUnisex = Boolean(String(event?.bitLinkUnisex || "").trim());
+  const hasPaybox = Boolean(String(event?.payboxLink || "").trim());
   const missingBride = needsBride && !hasBride;
   const missingGroom = needsGroom && !hasGroom;
-  if (!missingBride && !missingGroom) return "";
+  const missingUnisex = needsUnisex && !hasUnisex;
+  const missingPaybox = needsPaybox && !hasPaybox;
+  if (!missingBride && !missingGroom && !missingUnisex && !missingPaybox) return "";
+
+  if (missingUnisex && missingPaybox) {
+    return "לא נשמרו קישורי מתנה (ביט כללי ו-PayBox). יש לשמור אותם בממשק האדמין לפני השליחה.";
+  }
+  if (missingUnisex) {
+    return "לא נשמר קישור ביט כללי (ללא הפרדה בין חתן לכלה). יש לשמור את הקישור בממשק האדמין לפני השליחה.";
+  }
+  if (missingPaybox) {
+    return "לא נשמר קישור PayBox למתנה. יש לשמור את הקישור בממשק האדמין לפני השליחה.";
+  }
 
   if (missingBride && missingGroom) {
     return "לא נשמר קישור לביט (כלה וחתן). יש לשמור את הקישורים בממשק האדמין לפני השליחה.";
@@ -639,6 +699,23 @@ export function resolveInviteTemplateRouting(event = {}) {
       contentSid,
       sidSource:
         fromEnv?.sidSource || "default:REMMBER_DAY_WAZE_BIT_BRIDE_NUMBER_TABLE_CONTENT_SID_DEFAULT",
+      templateKeys,
+      requiresCoverMedia,
+      includesRsvpLink,
+      premiumButtonsEnabled: true,
+      premiumCardEnabled: true
+    };
+  }
+
+  if (templateId === "remmber_day_waze_bit_gift_paybox") {
+    const fromEnv = readEnvSid("TWILIO_REMMBER_DAY_WAZE_BIT_GIFT_PAYBOX_CONTENT_SID");
+    const contentSid =
+      fromEnv?.contentSid || REMMBER_DAY_WAZE_BIT_GIFT_PAYBOX_CONTENT_SID_DEFAULT;
+    return {
+      templateId,
+      contentSid,
+      sidSource:
+        fromEnv?.sidSource || "default:REMMBER_DAY_WAZE_BIT_GIFT_PAYBOX_CONTENT_SID_DEFAULT",
       templateKeys,
       requiresCoverMedia,
       includesRsvpLink,

@@ -503,6 +503,12 @@ router.patch("/clients/:userId", async (req, res) => {
         ).trim(),
         bitLinkGroom: String(
           normalizedEvent.bitLinkGroom ?? previousEvent.bitLinkGroom ?? ""
+        ).trim(),
+        bitLinkUnisex: String(
+          normalizedEvent.bitLinkUnisex ?? previousEvent.bitLinkUnisex ?? ""
+        ).trim(),
+        payboxLink: String(
+          normalizedEvent.payboxLink ?? previousEvent.payboxLink ?? ""
         ).trim()
       };
       const synchronizedDeal = normalizeDealPayload({}, user.deal || {});

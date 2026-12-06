@@ -332,7 +332,13 @@ router.patch("/clients/:userId", async (req, res) => {
           : String(previousEvent.bitLinkBride || "").trim(),
         bitLinkGroom: Object.prototype.hasOwnProperty.call(event, "bitLinkGroom")
           ? String(normalizedEvent.bitLinkGroom || "").trim()
-          : String(previousEvent.bitLinkGroom || "").trim()
+          : String(previousEvent.bitLinkGroom || "").trim(),
+        bitLinkUnisex: Object.prototype.hasOwnProperty.call(event, "bitLinkUnisex")
+          ? String(normalizedEvent.bitLinkUnisex || "").trim()
+          : String(previousEvent.bitLinkUnisex || "").trim(),
+        payboxLink: Object.prototype.hasOwnProperty.call(event, "payboxLink")
+          ? String(normalizedEvent.payboxLink || "").trim()
+          : String(previousEvent.payboxLink || "").trim()
       };
     }
 

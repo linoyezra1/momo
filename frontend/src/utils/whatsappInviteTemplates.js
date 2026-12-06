@@ -1,4 +1,4 @@
-/** WhatsApp invite template options for Admin / Agent UI (mirrors backend registry). */
+﻿/** WhatsApp invite template options for Admin / Agent UI (mirrors backend registry). */
 
 export const WHATSAPP_INVITE_TEMPLATE_OPTIONS = [
   {
@@ -67,6 +67,13 @@ export const WHATSAPP_INVITE_TEMPLATE_OPTIONS = [
       "תמונה + מלל + מספר שולחן + כפתורי מענה: ניווט Waze ומתנה בביט לכלה. דורשת תמונת כיסוי וקישור ביט לכלה באדמין."
   },
   {
+    id: "remmber_day_waze_bit_gift_paybox",
+    label: "תזכורת יום האירוע (ללא מספר שולחן) – Waze + ביט כללי + PayBox",
+    badge: "Waze + ביט כללי + PayBox",
+    adminHint:
+      "תזכורת יום האירוע (ללא מספר שולחן) – כוללת כפתור ניווט ב-Waze, מתנה ב-Bit (כללי – ללא הפרדה בין חתן לכלה) ומתנה ב-PayBox."
+  },
+  {
     id: "2_card_buttons",
     label: "תמונה + מלל + 2 כפתורים + כפתור WAZE הודעה לבוט",
     badge: "2 כפתורים + WAZE לבוט",
@@ -98,6 +105,7 @@ const CARD_TEMPLATE_IDS = new Set([
   "michl_quick_reply_waze",
   "remmber_day_and_waze",
   "remmber_day_waze_bit_bride_number_table",
+  "remmber_day_waze_bit_gift_paybox",
   "2_card_buttons",
   "2_card_no_yes_add_to_calendar"
 ]);
@@ -214,6 +222,13 @@ const TEMPLATE_FIELD_KEYS = {
     mediaPath: "5",
     tableNumber: "6"
   },
+  remmber_day_waze_bit_gift_paybox: {
+    guestName: "1",
+    customOpeningText: "2",
+    eventDateTimeLocation: "3",
+    closingSignOff: "4",
+    mediaPath: "5"
+  },
   "2_card_buttons": {
     guestName: "1",
     customOpeningText: "2",
@@ -245,6 +260,11 @@ const TEMPLATE_PREVIEW_BUTTONS = {
   michl_quick_reply_waze: ["כן, אני אגיע!", "לא אוכל להגיע", "ניווט לאירוע ב-Waze"],
   remmber_day_and_waze: ["ניווט לאירוע ב-Waze"],
   remmber_day_waze_bit_bride_number_table: ["ניווט לאירוע ב-Waze", "מתנה בביט לכלה"],
+  remmber_day_waze_bit_gift_paybox: [
+    "ניווט לאירוע ב-Waze",
+    "מתנה בביט",
+    "מתנה ב-PayBox"
+  ],
   "2_card_buttons": ["כן, אני אגיע!", "לא אוכל להגיע"],
   "2_card_no_yes_add_to_calendar": ["כן, אני אגיע!", "לא אוכל להגיע", "הוספה ליומן"],
   thank_you_after_event: []
@@ -312,20 +332,46 @@ const TEMPLATES_REQUIRING_BIT_BRIDE = new Set([
 /** Templates with BIT_GROOM Quick Reply — need event.bitLinkGroom. */
 const TEMPLATES_REQUIRING_BIT_GROOM = new Set([]);
 
+/** Templates with BIT_UNSEX Quick Reply — need event.bitLinkUnisex. */
+const TEMPLATES_REQUIRING_BIT_UNISEX = new Set([
+  "remmber_day_waze_bit_gift_paybox"
+]);
+
+/** Templates with PAYBOX Quick Reply — need event.payboxLink. */
+const TEMPLATES_REQUIRING_PAYBOX = new Set([
+  "remmber_day_waze_bit_gift_paybox"
+]);
+
 /**
- * Empty string when Bit links are OK; otherwise a Hebrew warning for the send modal.
+ * Empty string when Bit/PayBox links are OK; otherwise a Hebrew warning for the send modal.
  */
 export function getMissingBitLinkMessage(event = {}, templateId = "") {
   const id = String(templateId || resolveEventWhatsAppInviteTemplateId(event) || "").trim();
   const needsBride = TEMPLATES_REQUIRING_BIT_BRIDE.has(id);
   const needsGroom = TEMPLATES_REQUIRING_BIT_GROOM.has(id);
-  if (!needsBride && !needsGroom) return "";
+  const needsUnisex = TEMPLATES_REQUIRING_BIT_UNISEX.has(id);
+  const needsPaybox = TEMPLATES_REQUIRING_PAYBOX.has(id);
+  if (!needsBride && !needsGroom && !needsUnisex && !needsPaybox) return "";
 
   const hasBride = Boolean(String(event?.bitLinkBride || "").trim());
   const hasGroom = Boolean(String(event?.bitLinkGroom || "").trim());
+  const hasUnisex = Boolean(String(event?.bitLinkUnisex || "").trim());
+  const hasPaybox = Boolean(String(event?.payboxLink || "").trim());
   const missingBride = needsBride && !hasBride;
   const missingGroom = needsGroom && !hasGroom;
-  if (!missingBride && !missingGroom) return "";
+  const missingUnisex = needsUnisex && !hasUnisex;
+  const missingPaybox = needsPaybox && !hasPaybox;
+  if (!missingBride && !missingGroom && !missingUnisex && !missingPaybox) return "";
+
+  if (missingUnisex && missingPaybox) {
+    return "לא נשמרו קישורי מתנה (ביט כללי ו-PayBox). יש לשמור אותם בממשק האדמין לפני השליחה.";
+  }
+  if (missingUnisex) {
+    return "לא נשמר קישור ביט כללי (ללא הפרדה בין חתן לכלה). יש לשמור את הקישור בממשק האדמין לפני השליחה.";
+  }
+  if (missingPaybox) {
+    return "לא נשמר קישור PayBox למתנה. יש לשמור את הקישור בממשק האדמין לפני השליחה.";
+  }
 
   if (missingBride && missingGroom) {
     return "לא נשמר קישור לביט (כלה וחתן). יש לשמור את הקישורים בממשק האדמין לפני השליחה.";

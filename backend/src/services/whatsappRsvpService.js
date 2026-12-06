@@ -163,6 +163,24 @@ function isBitGroomRequest({ payload, text }) {
   });
 }
 
+function isBitUnisexRequest({ payload, text }) {
+  return interactionMatches({
+    payload,
+    text,
+    expectedPayload: "BIT_UNSEX",
+    expectedTexts: ["מתנה בביט", "מתנה בביט 💳"]
+  });
+}
+
+function isPayboxRequest({ payload, text }) {
+  return interactionMatches({
+    payload,
+    text,
+    expectedPayload: "PAYBOX",
+    expectedTexts: ["מתנה ב-PayBox", "מתנה בPayBox", "PayBox", "פייבוקס"]
+  });
+}
+
 function buildWazeReplyBody(event) {
   const link = buildWazeNavigationLink(event);
   if (!link) {
@@ -194,6 +212,22 @@ function buildBitReplyBody(event, role) {
     return `עדיין לא הוגדר קישור ביט עבור ${who}. נסו שוב מאוחר יותר או פנו לזוג.`;
   }
   return `לנוחיותכם, קישור לתשלום בביט עבור ${who}:\n${link}`;
+}
+
+function buildBitUnisexReplyBody(event) {
+  const link = String(event?.bitLinkUnisex || "").trim();
+  if (!link) {
+    return "עדיין לא הוגדר קישור ביט למתנה. נסו שוב מאוחר יותר או פנו לזוג.";
+  }
+  return `לנוחיותכם, קישור לתשלום מתנה בביט:\n${link}`;
+}
+
+function buildPayboxReplyBody(event) {
+  const link = String(event?.payboxLink || "").trim();
+  if (!link) {
+    return "עדיין לא הוגדר קישור PayBox למתנה. נסו שוב מאוחר יותר או פנו לזוג.";
+  }
+  return `לנוחיותכם, קישור לתשלום מתנה ב-PayBox:\n${link}`;
 }
 
 async function findConversationGuest(from) {
@@ -447,6 +481,24 @@ export async function handleIncomingWhatsAppRsvp({
       `[Twilio RSVP] BIT_GROOM for guest=${guest._id} user=${guest.userId} (status unchanged)`
     );
     return { handled: true, action: "bit_groom_link_sent" };
+  }
+
+  // Unisex Bit gift QR — single Bit link (no bride/groom split), never change RSVP status.
+  if (isBitUnisexRequest({ payload, text })) {
+    await sendSessionText({ guest, body: buildBitUnisexReplyBody(context.event) });
+    console.log(
+      `[Twilio RSVP] BIT_UNSEX for guest=${guest._id} user=${guest.userId} (status unchanged)`
+    );
+    return { handled: true, action: "bit_unisex_link_sent" };
+  }
+
+  // PayBox gift QR — send stored PayBox link, never change RSVP status.
+  if (isPayboxRequest({ payload, text })) {
+    await sendSessionText({ guest, body: buildPayboxReplyBody(context.event) });
+    console.log(
+      `[Twilio RSVP] PAYBOX for guest=${guest._id} user=${guest.userId} (status unchanged)`
+    );
+    return { handled: true, action: "paybox_link_sent" };
   }
 
   const resetRequested =

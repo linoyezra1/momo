@@ -156,6 +156,8 @@ const initialForm = {
   showWazeButton: false,
   bitLinkBride: "",
   bitLinkGroom: "",
+  bitLinkUnisex: "",
+  payboxLink: "",
   foodSensitivitiesEnabled: false,
   guestFirstNameOnly: false,
   cover: null,
@@ -1175,6 +1177,8 @@ ${publicEventUrl}`
           showWazeButton: Boolean(form.showWazeButton),
           bitLinkBride: String(form.bitLinkBride || "").trim(),
           bitLinkGroom: String(form.bitLinkGroom || "").trim(),
+          bitLinkUnisex: String(form.bitLinkUnisex || "").trim(),
+          payboxLink: String(form.payboxLink || "").trim(),
           foodSensitivitiesEnabled: Boolean(form.foodSensitivitiesEnabled),
           guestFirstNameOnly: Boolean(form.guestFirstNameOnly),
           clearCover: form.clearCover === true && !form.pendingCoverFile
@@ -1372,6 +1376,8 @@ ${publicEventUrl}`
       showWazeButton: Boolean(client.event?.showWazeButton),
       bitLinkBride: client.event?.bitLinkBride || "",
       bitLinkGroom: client.event?.bitLinkGroom || "",
+      bitLinkUnisex: client.event?.bitLinkUnisex || "",
+      payboxLink: client.event?.payboxLink || "",
       foodSensitivitiesEnabled: Boolean(client.event?.foodSensitivitiesEnabled),
       guestFirstNameOnly: Boolean(client.event?.guestFirstNameOnly),
       cover: client.event?.cover || null,
@@ -3255,6 +3261,41 @@ ${publicEventUrl}`
                 />
                 <p className="us-admin-field-hint">
                   נשלח כשלוחצים על כפתור Quick Reply עם מזהה BIT_GROOM בתבנית הוואטסאפ.
+                </p>
+              </div>
+              <div className="us-admin-field us-admin-field--full">
+                <label className="us-admin-field-label" htmlFor="bitLinkUnisex">
+                  קישור ביט כללי (ללא הפרדה בין חתן לכלה)
+                </label>
+                <input
+                  id="bitLinkUnisex"
+                  className="us-admin-field-input"
+                  name="bitLinkUnisex"
+                  value={form.bitLinkUnisex}
+                  onChange={onChange}
+                  dir="ltr"
+                  placeholder="https://www.bitpay.co.il/..."
+                />
+                <p className="us-admin-field-hint">
+                  לתבנית «תזכורת יום האירוע (ללא מספר שולחן) – Waze + ביט כללי + PayBox»: קישור הביט
+                  אחיד (מזהה BIT_UNSEX) — בלי בחירה בין חתן לכלה.
+                </p>
+              </div>
+              <div className="us-admin-field us-admin-field--full">
+                <label className="us-admin-field-label" htmlFor="payboxLink">
+                  קישור PayBox למתנה
+                </label>
+                <input
+                  id="payboxLink"
+                  className="us-admin-field-input"
+                  name="payboxLink"
+                  value={form.payboxLink}
+                  onChange={onChange}
+                  dir="ltr"
+                  placeholder="https://payboxapp.page.link/..."
+                />
+                <p className="us-admin-field-hint">
+                  נשלח כשלוחצים על כפתור Quick Reply עם מזהה PAYBOX (נתמך בתבנית עם ביט כללי + PayBox).
                 </p>
               </div>
               <div className="us-admin-field us-admin-field--full">

@@ -1280,7 +1280,9 @@ router.put("/:userId/event", async (req, res) => {
       guestFirstNameOnly: previous.guestFirstNameOnly === true,
       // Bit gift links are admin-managed — preserve across couple invite edits.
       bitLinkBride: String(previous.bitLinkBride || "").trim(),
-      bitLinkGroom: String(previous.bitLinkGroom || "").trim()
+      bitLinkGroom: String(previous.bitLinkGroom || "").trim(),
+      bitLinkUnisex: String(previous.bitLinkUnisex || "").trim(),
+      payboxLink: String(previous.payboxLink || "").trim()
     };
     await user.save();
 

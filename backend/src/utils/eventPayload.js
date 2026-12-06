@@ -53,6 +53,8 @@ export function normalizeEventPayload(rawEvent) {
     showWazeButton: rawEvent?.showWazeButton === true,
     bitLinkBride: String(rawEvent?.bitLinkBride || "").trim(),
     bitLinkGroom: String(rawEvent?.bitLinkGroom || "").trim(),
+    bitLinkUnisex: String(rawEvent?.bitLinkUnisex || "").trim(),
+    payboxLink: String(rawEvent?.payboxLink || "").trim(),
     foodSensitivitiesEnabled: rawEvent?.foodSensitivitiesEnabled === true,
     guestFirstNameOnly: rawEvent?.guestFirstNameOnly === true,
     imageDataUrl: String(rawEvent?.imageDataUrl || "").trim(),
