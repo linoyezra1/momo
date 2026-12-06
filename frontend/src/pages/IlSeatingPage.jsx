@@ -152,7 +152,9 @@ export default function IlSeatingPage() {
     () => resolveHallPresetById(hallPresetId) || matchedHallPreset,
     [hallPresetId, matchedHallPreset]
   );
-  const isHallSimulation = Boolean(activeHallPreset && backgroundImageUrl);
+  const isHallSimulation = Boolean(String(backgroundImageUrl || "").trim());
+  const hallSketchFileRef = useRef(null);
+  const [hallSketchUploading, setHallSketchUploading] = useState(false);
 
   const loadSeating = useCallback(async () => {
     setLoading(true);
@@ -165,6 +167,7 @@ export default function IlSeatingPage() {
       const loadedBackground =
         response.data.layout?.backgroundImageUrl || response.data.backgroundImageUrl || "";
       const savedPreset = resolveHallPresetById(loadedPresetId);
+      const hasSavedHallSketch = Boolean(loadedBackground && loadedPresetId);
 
       setGuests(response.data.guests || []);
       setAnalytics(response.data.analytics || null);
@@ -173,8 +176,8 @@ export default function IlSeatingPage() {
       setTableDispatch(response.data.tableDispatch || null);
       setEventInfo(event);
 
-      // Prefer a saved hall layout (including admin override) over venue-name auto-match.
-      if (savedPreset && loadedBackground) {
+      // Prefer saved hall layout (preset or custom uploaded sketch) over venue auto-match.
+      if (hasSavedHallSketch || (savedPreset && loadedBackground)) {
         setViewMode("canvas");
         setTables(response.data.layout?.tables || response.data.tables || []);
         setVenueElements(response.data.layout?.venueElements || response.data.venueElements || []);
@@ -185,22 +188,6 @@ export default function IlSeatingPage() {
       } else if (venuePreset) {
         setViewMode("canvas");
         const layout = venuePreset.buildLayout();
-        const seatedIds = (response.data.guests || [])
-          .filter((guest) => guest.seatingTableId)
-          .map((guest) => guest._id)
-          .filter(Boolean);
-        if (seatedIds.length) {
-          const cleared = await api.patch(`/client/${userId}/seating/assign`, {
-            unassignGuestIds: seatedIds
-          });
-          setGuests(cleared.data.guests || response.data.guests || []);
-          setAnalytics(cleared.data.analytics || response.data.analytics || null);
-          setWarnings(
-            (cleared.data.warnings || response.data.warnings || []).filter(
-              (item) => item.type === "overfill"
-            )
-          );
-        }
         setTables(layout.tables);
         setVenueElements(layout.venueElements);
         setBackgroundImageUrl(layout.backgroundImageUrl);
@@ -215,16 +202,6 @@ export default function IlSeatingPage() {
         setCanvasWidth(0);
         setCanvasHeight(0);
         setHallPresetId("");
-        if (loadedPresetId || loadedBackground) {
-          await api.put(`/client/${userId}/seating/layout`, {
-            tables: response.data.layout?.tables || response.data.tables || [],
-            venueElements: response.data.layout?.venueElements || response.data.venueElements || [],
-            backgroundImageUrl: "",
-            canvasWidth: 0,
-            canvasHeight: 0,
-            hallPresetId: ""
-          });
-        }
       }
     } catch (loadError) {
       setError(loadError.response?.data?.message || "טעינת מערכת ההושבה נכשלה");
@@ -322,6 +299,34 @@ export default function IlSeatingPage() {
       venueElements
     ]
   );
+
+  async function uploadHallSketchAsAdmin(file) {
+    if (!isAdminImpersonating || !file) return;
+    setHallSketchUploading(true);
+    setSaving(true);
+    try {
+      const body = new FormData();
+      body.append("sketch", file);
+      const response = await api.post(`/client/${userId}/seating/hall-sketch`, body);
+      const layout = response.data?.layout || response.data || {};
+      setViewMode("canvas");
+      setTables(layout.tables || tables);
+      setVenueElements(layout.venueElements || venueElements);
+      setBackgroundImageUrl(layout.backgroundImageUrl || "");
+      setCanvasWidth(Number(layout.canvasWidth) || 0);
+      setCanvasHeight(Number(layout.canvasHeight) || 0);
+      setHallPresetId(layout.hallPresetId || hallPresetId || "custom");
+      setWarnings((response.data.warnings || []).filter((item) => item.type === "overfill"));
+      if (response.data.analytics) setAnalytics(response.data.analytics);
+      setToast("סקיצת האולם עודכנה · השיבוצים נשמרו");
+    } catch (uploadError) {
+      setToast(uploadError.response?.data?.message || "העלאת סקיצת האולם נכשלה");
+    } finally {
+      setHallSketchUploading(false);
+      setSaving(false);
+      if (hallSketchFileRef.current) hallSketchFileRef.current.value = "";
+    }
+  }
 
   async function applyHallPresetAsAdmin(presetId) {
     if (!isAdminImpersonating) return;
@@ -719,7 +724,12 @@ export default function IlSeatingPage() {
         <div className="il-seat-toolbox" aria-label="הוספת שולחנות ואלמנטים">
           {isHallSimulation ? (
             <div className="il-seat-toolbox__group">
-              <span>הדמיית אולם {activeHallPreset?.name || matchedHallPreset?.name}</span>
+              <span>
+                הדמיית אולם{" "}
+                {activeHallPreset?.name ||
+                  matchedHallPreset?.name ||
+                  (hallPresetId === "custom" ? "מותאמת" : "פעילה")}
+              </span>
             </div>
           ) : (
             <>
@@ -755,9 +765,19 @@ export default function IlSeatingPage() {
               <select
                 className="il-seat-hall-select"
                 aria-label="החלפת סקיצת אולם"
-                value={hallPresetId || ""}
-                disabled={saving}
-                onChange={(event) => applyHallPresetAsAdmin(event.target.value)}
+                value={
+                  hallPresetOptions.some((preset) => preset.id === hallPresetId)
+                    ? hallPresetId
+                    : hallPresetId
+                      ? "__custom__"
+                      : ""
+                }
+                disabled={saving || hallSketchUploading}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === "__custom__") return;
+                  applyHallPresetAsAdmin(value);
+                }}
               >
                 <option value="">בלי סקיצה · פריסה חופשית</option>
                 {hallPresetOptions.map((preset) => (
@@ -765,7 +785,27 @@ export default function IlSeatingPage() {
                     {preset.name}
                   </option>
                 ))}
+                {hallPresetId && !hallPresetOptions.some((preset) => preset.id === hallPresetId) ? (
+                  <option value="__custom__">סקיצה שהועלתה</option>
+                ) : null}
               </select>
+              <input
+                ref={hallSketchFileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) uploadHallSketchAsAdmin(file);
+                }}
+              />
+              <button
+                type="button"
+                disabled={saving || hallSketchUploading}
+                onClick={() => hallSketchFileRef.current?.click()}
+              >
+                {hallSketchUploading ? "מעלה סקיצה…" : "העלאת סקיצה מעודכנת"}
+              </button>
             </div>
           ) : null}
           <button type="button" className="il-seat-toolbox__primary" onClick={() => openDispatchModal()}>

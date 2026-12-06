@@ -84,7 +84,10 @@ function normalizeUploadResult(result) {
   };
 }
 
-export async function uploadCoverBuffer(buffer, { mimeType, folder = "momo/event-covers", publicId } = {}) {
+export async function uploadCoverBuffer(
+  buffer,
+  { mimeType, folder = "momo/event-covers", publicId, maxWidth = 1600 } = {}
+) {
   assertConfigured();
   if (!Buffer.isBuffer(buffer) || !buffer.length) {
     const error = new Error("קובץ תמונה ריק");
@@ -102,11 +105,14 @@ export async function uploadCoverBuffer(buffer, { mimeType, folder = "momo/event
     throw error;
   }
 
+  const widthLimit = Math.max(0, Number(maxWidth) || 0);
   const options = {
     resource_type: "image",
     overwrite: true,
     invalidate: true,
-    transformation: [{ width: 1600, crop: "limit", quality: "auto", fetch_format: "auto" }]
+    transformation: widthLimit
+      ? [{ width: widthLimit, crop: "limit", quality: "auto", fetch_format: "auto" }]
+      : [{ quality: "auto", fetch_format: "auto" }]
   };
 
   const trimmedPublicId = String(publicId || "").trim().replace(/^\/+/, "");

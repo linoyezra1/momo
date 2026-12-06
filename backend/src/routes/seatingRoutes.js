@@ -18,6 +18,8 @@ import {
   canSendTableWhatsApp,
   sendTableNumberWhatsApp
 } from "../services/tableNumberWhatsApp.js";
+import { coverUpload } from "../middleware/coverUpload.js";
+import { isCoverStorageConfigured, uploadCoverBuffer } from "../services/coverStorage.js";
 
 const router = express.Router();
 
@@ -352,6 +354,100 @@ router.put("/:userId/seating/layout", async (req, res) => {
     return res.status(500).json({ message: error.message || "Failed to save layout" });
   }
 });
+
+/** Admin/impersonation: upload an updated hall sketch image; keep tables & seating assignments. */
+router.post(
+  "/:userId/seating/hall-sketch",
+  coverUpload.single("sketch"),
+  async (req, res) => {
+    try {
+      if (!isCoverStorageConfigured()) {
+        return res.status(503).json({
+          message:
+            "אחסון תמונות לא מוגדר. יש להגדיר CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY ו-CLOUDINARY_API_SECRET"
+        });
+      }
+      const { userId } = req.params;
+      const user = await User.findById(userId).select("_id");
+      if (!user) return res.status(404).json({ message: "Client not found" });
+      if (!req.file?.buffer) {
+        return res.status(400).json({ message: "יש לבחור קובץ תמונה לסקיצה" });
+      }
+
+      const uploaded = await uploadCoverBuffer(req.file.buffer, {
+        mimeType: req.file.mimetype,
+        folder: "momo/hall-sketches",
+        publicId: `hall_${userId}`,
+        maxWidth: 2400
+      });
+
+      let layout = await SeatingLayout.findOne({ userId });
+      if (!layout) {
+        layout = await SeatingLayout.create({ userId, ...defaultLayout() });
+      }
+
+      const prevWidth = Math.max(1, Number(layout.canvasWidth) || Number(uploaded.width) || 1);
+      const prevHeight = Math.max(1, Number(layout.canvasHeight) || Number(uploaded.height) || 1);
+      const nextWidth = Math.max(1, Number(uploaded.width) || prevWidth);
+      const nextHeight = Math.max(1, Number(uploaded.height) || prevHeight);
+      const scaleX = nextWidth / prevWidth;
+      const scaleY = nextHeight / prevHeight;
+      const shouldScale =
+        Number(layout.canvasWidth) > 0 &&
+        Number(layout.canvasHeight) > 0 &&
+        (Math.abs(scaleX - 1) > 0.01 || Math.abs(scaleY - 1) > 0.01);
+
+      const nextTables = shouldScale
+        ? (layout.tables || []).map((table) => ({
+            ...(typeof table?.toObject === "function" ? table.toObject() : table),
+            x: Math.round(Number(table.x || 0) * scaleX),
+            y: Math.round(Number(table.y || 0) * scaleY),
+            width: Math.max(40, Math.round(Number(table.width || 96) * scaleX)),
+            height: Math.max(40, Math.round(Number(table.height || 96) * scaleY))
+          }))
+        : layout.tables || [];
+
+      layout.backgroundImageUrl = uploaded.url;
+      layout.canvasWidth = nextWidth;
+      layout.canvasHeight = nextHeight;
+      layout.tables = nextTables;
+      if (!layout.hallPresetId) {
+        layout.hallPresetId = "custom";
+      }
+      await layout.save();
+
+      const guests = await Guest.find({ userId });
+      return res.json({
+        message: "סקיצת האולם עודכנה",
+        layout: {
+          tables: layout.tables,
+          venueElements: layout.venueElements || [],
+          backgroundImageUrl: layout.backgroundImageUrl || "",
+          canvasWidth: layout.canvasWidth || 0,
+          canvasHeight: layout.canvasHeight || 0,
+          hallPresetId: layout.hallPresetId || ""
+        },
+        tables: layout.tables,
+        venueElements: layout.venueElements || [],
+        backgroundImageUrl: layout.backgroundImageUrl || "",
+        canvasWidth: layout.canvasWidth || 0,
+        canvasHeight: layout.canvasHeight || 0,
+        hallPresetId: layout.hallPresetId || "",
+        warnings: buildSeatingWarnings(guests, layout.tables),
+        analytics: buildSeatingAnalytics(guests, layout.tables),
+        sketch: {
+          url: uploaded.url,
+          width: uploaded.width,
+          height: uploaded.height
+        }
+      });
+    } catch (error) {
+      return res.status(error.status || 400).json({
+        message: error.message || "העלאת סקיצת האולם נכשלה"
+      });
+    }
+  }
+);
 
 router.patch("/:userId/seating/assign", async (req, res) => {
   try {
