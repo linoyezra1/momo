@@ -7,6 +7,7 @@ import {
   extractGuestFieldsFromRow,
   hasUsablePhoneDigits,
   isValidIsraeliMobilePhone,
+  isValidIsraeliPhone,
   makeFailedRow,
   makeWarningRow,
   NON_ISRAELI_PHONE_WARNING,
@@ -748,7 +749,7 @@ router.post("/:userId/guests/import", async (req, res) => {
       }
 
       if (phoneKey) {
-        if (!isValidIsraeliMobilePhone(phoneKey)) {
+        if (!isValidIsraeliPhone(phoneKey)) {
           warningRows.push(makeWarningRow(rowNumber, doc.fullName, NON_ISRAELI_PHONE_WARNING));
         }
         if (seenInsertPhones.has(phoneKey)) {
@@ -1056,6 +1057,55 @@ router.post("/:userId/guests/bulk-delete", async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ message: "מחיקה מרובה נכשלה", error: error.message });
+  }
+});
+
+router.post("/:userId/guests/bulk-category", async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const guestIds = Array.isArray(req.body?.guestIds) ? req.body.guestIds.filter(Boolean) : [];
+    const guestGroup = String(req.body?.guestGroup ?? "").trim();
+
+    if (!guestIds.length) {
+      return res.status(400).json({ message: "יש לבחור לפחות מוזמן אחד" });
+    }
+
+    const guests = await Guest.find({ userId, _id: { $in: guestIds } });
+    if (!guests.length) {
+      return res.status(404).json({ message: "לא נמצאו מוזמנים לעדכון" });
+    }
+
+    let updatedCount = 0;
+    for (const guest of guests) {
+      const before = guest.toObject();
+      const previous = String(guest.guestGroup || "").trim();
+      if (previous === guestGroup) continue;
+
+      guest.guestGroup = guestGroup;
+      await guest.save();
+      updatedCount += 1;
+
+      await recordClientGuestUpdate({
+        userId,
+        before,
+        after: guest,
+        channel: "dashboard"
+      }).catch(() => {});
+    }
+
+    if (guestGroup) {
+      await registerEventGuestCategories(userId, [guestGroup]);
+    }
+
+    const categoryLabel = guestGroup || "ללא קטגוריה";
+    return res.json({
+      message: `עודכנה קטגוריה ל«${categoryLabel}» עבור ${updatedCount} מוזמנים`,
+      updatedCount,
+      requestedCount: guestIds.length,
+      guestGroup
+    });
+  } catch (error) {
+    return res.status(500).json({ message: "עדכון קטגוריה גורף נכשל", error: error.message });
   }
 });
 

@@ -15,6 +15,16 @@ export function isValidIsraeliMobilePhone(phone) {
   return /^05\d{8}$/.test(normalized);
 }
 
+/** Israeli mobile or landline after normalize (incl. Excel-stripped leading 0 restored). */
+export function isValidIsraeliPhone(phone) {
+  const normalized = normalizePhone(phone);
+  return (
+    /^05\d{8}$/.test(normalized) ||
+    /^0[2-489]\d{7}$/.test(normalized) ||
+    /^07\d{8}$/.test(normalized)
+  );
+}
+
 /** Any usable phone for import — keep international numbers too. */
 export function hasUsablePhoneDigits(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
@@ -230,7 +240,7 @@ export function validateImportGuestRow(row, rowNumber) {
     rowNumber: Number(rowNumber) || null
   };
 
-  if (!isValidIsraeliMobilePhone(guest.phone)) {
+  if (!isValidIsraeliPhone(guest.phone)) {
     return {
       guest,
       warning: makeWarningRow(rowNumber, fields.fullName, NON_ISRAELI_PHONE_WARNING)

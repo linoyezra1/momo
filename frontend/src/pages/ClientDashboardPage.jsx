@@ -139,6 +139,14 @@ const REMINDER_FILTER_OPTIONS = [
   { value: "4+", label: "סבב 4 ומעלה" }
 ];
 
+/** Admin impersonation only — guests linked to scheduled WhatsApp broadcasts. */
+const SCHEDULED_GUEST_FILTER_OPTIONS = [
+  { value: "all", label: "כל הנמענים" },
+  { value: "pending", label: "מתוזמנים ממתינים" },
+  { value: "failed", label: "תזמון שנכשל / לא נשלח" },
+  { value: "any", label: "היו בתזמון (כולל הושלם)" }
+];
+
 function parseAttendeesCount(raw) {
   if (raw == null || raw === "") return 1;
   const asNumber = Number(raw);
@@ -412,9 +420,14 @@ export default function ClientDashboardPage() {
   const [categoryFilter, setCategoryFilter] = useState(CATEGORY_ALL_FILTER);
   const [sideFilter, setSideFilter] = useState("all");
   const [reminderRoundFilter, setReminderRoundFilter] = useState("all");
+  const [scheduledGuestFilter, setScheduledGuestFilter] = useState("all");
+  const [expandedScheduleIds, setExpandedScheduleIds] = useState(() => new Set());
   const [selectedGuestIds, setSelectedGuestIds] = useState(() => new Set());
   const [bulkStatusValue, setBulkStatusValue] = useState("");
   const [bulkStatusSaving, setBulkStatusSaving] = useState(false);
+  const [bulkCategoryValue, setBulkCategoryValue] = useState("");
+  const [bulkCategoryPicked, setBulkCategoryPicked] = useState(false);
+  const [bulkCategorySaving, setBulkCategorySaving] = useState(false);
   const [expandedGuestDetailIds, setExpandedGuestDetailIds] = useState(() => new Set());
   const actionsMenuRef = useRef(null);
   const [showBulkWhatsApp, setShowBulkWhatsApp] = useState(false);
@@ -490,6 +503,55 @@ export default function ClientDashboardPage() {
     [categoryScopedGuests]
   );
 
+  const scheduledRecipientIndex = useMemo(() => {
+    const pending = new Set();
+    const failed = new Set();
+    const any = new Set();
+    const guestById = new Map(
+      (guests || []).map((guest) => [String(guest._id), guest])
+    );
+    for (const row of scheduledBroadcasts || []) {
+      const status = String(row?.status || "").toUpperCase();
+      const ids = Array.isArray(row?.recipientList) ? row.recipientList : [];
+      const recipientCount = Number(row?.recipientCount || ids.length || 0);
+      const sentCount = Number(row?.sentCount || 0);
+      const scheduledAtMs = row?.scheduledAt ? new Date(row.scheduledAt).getTime() : 0;
+      for (const rawId of ids) {
+        const id = String(rawId || "").trim();
+        if (!id) continue;
+        if (status !== "CANCELLED") any.add(id);
+        if (status === "PENDING" || status === "PROCESSING") {
+          pending.add(id);
+          continue;
+        }
+        if (status === "FAILED") {
+          failed.add(id);
+          continue;
+        }
+        if (status === "COMPLETED" && sentCount < recipientCount) {
+          const guest = guestById.get(id);
+          const sentAtMs = guest?.lastWhatsAppSentAt
+            ? new Date(guest.lastWhatsAppSentAt).getTime()
+            : 0;
+          const round = Number(guest?.reminderRound || guest?.whatsappRoundsSentCount || 0);
+          // Treat as unsent if never messaged, or last send was before this schedule.
+          if (!sentAtMs || (scheduledAtMs && sentAtMs < scheduledAtMs - 60_000) || round <= 0) {
+            failed.add(id);
+          }
+        }
+      }
+    }
+    return { pending, failed, any };
+  }, [scheduledBroadcasts, guests]);
+
+  const guestNameById = useMemo(() => {
+    const map = new Map();
+    for (const guest of guests || []) {
+      map.set(String(guest._id), guest.fullName || guest.name || "ללא שם");
+    }
+    return map;
+  }, [guests]);
+
   const filteredGuests = useMemo(() => {
     let list = categoryScopedGuests;
 
@@ -517,6 +579,14 @@ export default function ClientDashboardPage() {
       list = list.filter((guest) => getReminderRound(guest) === exactRound);
     }
 
+    if (scheduledGuestFilter === "pending") {
+      list = list.filter((guest) => scheduledRecipientIndex.pending.has(String(guest._id)));
+    } else if (scheduledGuestFilter === "failed") {
+      list = list.filter((guest) => scheduledRecipientIndex.failed.has(String(guest._id)));
+    } else if (scheduledGuestFilter === "any") {
+      list = list.filter((guest) => scheduledRecipientIndex.any.has(String(guest._id)));
+    }
+
     const query = appliedSearch.trim().toLowerCase();
     if (!query) return list;
 
@@ -526,7 +596,15 @@ export default function ClientDashboardPage() {
       const category = getGuestCategory(guest).toLowerCase();
       return fullName.includes(query) || phone.includes(query) || category.includes(query);
     });
-  }, [categoryScopedGuests, appliedSearch, statusFilter, reminderRoundFilter, activeSideFilter]);
+  }, [
+    categoryScopedGuests,
+    appliedSearch,
+    statusFilter,
+    reminderRoundFilter,
+    activeSideFilter,
+    scheduledGuestFilter,
+    scheduledRecipientIndex
+  ]);
 
   const loadWhatsappQuota = async () => {
     try {
@@ -812,6 +890,33 @@ export default function ClientDashboardPage() {
       setScheduledBroadcastsLoading(false);
     }
   }, [userId]);
+
+  useEffect(() => {
+    if (!isAdminImpersonating) {
+      setScheduledBroadcasts([]);
+      setScheduledGuestFilter("all");
+      setExpandedScheduleIds(new Set());
+      return;
+    }
+    loadScheduledBroadcasts();
+  }, [isAdminImpersonating, loadScheduledBroadcasts]);
+
+  const focusScheduledRecipients = (row, filterValue = "pending") => {
+    const ids = (row?.recipientList || []).map((id) => String(id)).filter(Boolean);
+    setScheduledGuestFilter(filterValue);
+    setSelectedGuestIds(new Set(ids));
+    setExpandedScheduleIds((prev) => {
+      const next = new Set(prev);
+      next.add(String(row.id));
+      return next;
+    });
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector(".il-guest-filters")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
   const maxPhoneRounds = Number(eventInfo?.maxPhoneRounds || 0);
   const phoneServiceEnabled = maxPhoneRounds > 0;
   const guestTableColumnCount = phoneServiceEnabled ? 13 : 12;
@@ -1415,6 +1520,34 @@ export default function ClientDashboardPage() {
       guestIds: [...selectedGuestIds],
       label: `${selectedCount} מוזמנים`
     });
+  };
+
+  const applyBulkCategory = async () => {
+    if (!selectedCount || !bulkCategoryPicked) return;
+    const categoryLabel = String(bulkCategoryValue || "").trim() || "ללא קטגוריה";
+    const confirmed = window.confirm(
+      `להעביר ${selectedCount} מוזמנים מסומנים לקטגוריה «${categoryLabel}»?`
+    );
+    if (!confirmed) return;
+
+    setBulkCategorySaving(true);
+    try {
+      const response = await api.post(`/client/${userId}/guests/bulk-category`, {
+        guestIds: [...selectedGuestIds],
+        guestGroup: String(bulkCategoryValue || "").trim()
+      });
+      setGuestSaveToast(
+        response.data?.message || `עודכנה קטגוריה ל-${selectedCount} מוזמנים`
+      );
+      window.setTimeout(() => setGuestSaveToast(""), 3200);
+      setBulkCategoryValue("");
+      setBulkCategoryPicked(false);
+      await loadGuests();
+    } catch (bulkCategoryErr) {
+      setImportError(bulkCategoryErr.response?.data?.message || "עדכון קטגוריה גורף נכשל");
+    } finally {
+      setBulkCategorySaving(false);
+    }
   };
 
   const applyBulkStatus = async () => {
@@ -2079,8 +2212,41 @@ export default function ClientDashboardPage() {
               </select>
             </div>
 
+            {isAdminImpersonating ? (
+              <div className="il-guest-filter-group il-guest-filter-group--select">
+                <label className="il-guest-filter-label" htmlFor="scheduled-guest-filter">
+                  נמענים מתוזמנים
+                </label>
+                <select
+                  id="scheduled-guest-filter"
+                  className={`us-field-input il-category-filter-select${
+                    scheduledGuestFilter !== "all" ? " is-active" : ""
+                  }`}
+                  value={scheduledGuestFilter}
+                  onChange={(event) => setScheduledGuestFilter(event.target.value)}
+                >
+                  {SCHEDULED_GUEST_FILTER_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
             <p className="il-guest-filter-summary">
               מוצגים <strong>{filteredGuests.length}</strong> מתוך {guests.length}
+              {isAdminImpersonating && scheduledGuestFilter !== "all" ? (
+                <>
+                  {" "}
+                  ·{" "}
+                  {scheduledGuestFilter === "pending"
+                    ? `${scheduledRecipientIndex.pending.size} מתוזמנים ממתינים`
+                    : scheduledGuestFilter === "failed"
+                      ? `${scheduledRecipientIndex.failed.size} בתזמון שנכשל/חלקי`
+                      : `${scheduledRecipientIndex.any.size} בתזמון`}
+                </>
+              ) : null}
             </p>
 
             <label className="il-mobile-select-all">
@@ -2130,6 +2296,7 @@ export default function ClientDashboardPage() {
                     {appliedSearch ||
                     statusFilter !== "all" ||
                     reminderRoundFilter !== "all" ||
+                    scheduledGuestFilter !== "all" ||
                     categoryFilter !== CATEGORY_ALL_FILTER ||
                     activeSideFilter !== "all"
                       ? "לא נמצאו תוצאות לסינון הנוכחי"
@@ -2369,6 +2536,7 @@ export default function ClientDashboardPage() {
               {appliedSearch ||
               statusFilter !== "all" ||
               reminderRoundFilter !== "all" ||
+              scheduledGuestFilter !== "all" ||
               categoryFilter !== CATEGORY_ALL_FILTER ||
               activeSideFilter !== "all"
                 ? "לא נמצאו תוצאות לסינון הנוכחי"
@@ -3118,54 +3286,122 @@ export default function ClientDashboardPage() {
                               <tr>
                                 <th>מועד</th>
                                 <th>נמענים</th>
+                                <th>נשלח</th>
                                 <th>תבנית</th>
-                                <th>תוכן</th>
                                 <th>סטטוס</th>
                                 <th>פעולה</th>
                               </tr>
                             </thead>
                             <tbody>
-                              {scheduledBroadcasts.map((row) => (
-                                <tr key={row.id}>
-                                  <td>
-                                    {row.scheduledAt
-                                      ? new Date(row.scheduledAt).toLocaleString("he-IL")
-                                      : "—"}
-                                  </td>
-                                  <td>{row.recipientCount ?? row.recipientList?.length ?? 0}</td>
-                                  <td>
-                                    <code className="il-bulk-schedule-template">
-                                      {row.templateId || "standard"}
-                                    </code>
-                                  </td>
-                                  <td className="il-bulk-schedule-preview">
-                                    {row.messagePreview || "הודעת הזמנה"}
-                                  </td>
-                                  <td>
-                                    <span
-                                      className={`il-bulk-schedule-status il-bulk-schedule-status--${String(
-                                        row.status || ""
-                                      ).toLowerCase()}`}
-                                    >
-                                      {formatBroadcastScheduleStatus(row.status)}
-                                    </span>
-                                  </td>
-                                  <td>
-                                    {row.status === "PENDING" ? (
-                                      <button
-                                        type="button"
-                                        className="us-btn us-btn--ghost il-bulk-schedule-cancel"
-                                        disabled={cancellingScheduleId === row.id}
-                                        onClick={() => cancelScheduledBroadcast(row.id)}
-                                      >
-                                        {cancellingScheduleId === row.id ? "מבטל…" : "ביטול תזמון"}
-                                      </button>
-                                    ) : (
-                                      "—"
-                                    )}
-                                  </td>
-                                </tr>
-                              ))}
+                              {scheduledBroadcasts.map((row) => {
+                                const rowId = String(row.id);
+                                const expanded = expandedScheduleIds.has(rowId);
+                                const recipientIds = Array.isArray(row.recipientList)
+                                  ? row.recipientList.map((id) => String(id))
+                                  : [];
+                                const recipientCount =
+                                  row.recipientCount ?? recipientIds.length ?? 0;
+                                const sentCount = Number(row.sentCount || 0);
+                                const statusUpper = String(row.status || "").toUpperCase();
+                                const focusFilter =
+                                  statusUpper === "FAILED" ||
+                                  (statusUpper === "COMPLETED" && sentCount < recipientCount)
+                                    ? "failed"
+                                    : statusUpper === "PENDING" || statusUpper === "PROCESSING"
+                                      ? "pending"
+                                      : "any";
+                                return (
+                                  <Fragment key={rowId}>
+                                    <tr>
+                                      <td>
+                                        {row.scheduledAt
+                                          ? new Date(row.scheduledAt).toLocaleString("he-IL")
+                                          : "—"}
+                                      </td>
+                                      <td>{recipientCount}</td>
+                                      <td>
+                                        {statusUpper === "COMPLETED" || statusUpper === "FAILED"
+                                          ? `${sentCount}/${recipientCount}`
+                                          : "—"}
+                                      </td>
+                                      <td>
+                                        <code className="il-bulk-schedule-template">
+                                          {row.templateId || "standard"}
+                                        </code>
+                                      </td>
+                                      <td>
+                                        <span
+                                          className={`il-bulk-schedule-status il-bulk-schedule-status--${String(
+                                            row.status || ""
+                                          ).toLowerCase()}`}
+                                        >
+                                          {formatBroadcastScheduleStatus(row.status)}
+                                        </span>
+                                        {row.lastError ? (
+                                          <div className="il-bulk-schedule-error" title={row.lastError}>
+                                            {row.lastError}
+                                          </div>
+                                        ) : null}
+                                      </td>
+                                      <td>
+                                        <div className="il-bulk-schedule-actions">
+                                          <button
+                                            type="button"
+                                            className="us-btn us-btn--ghost"
+                                            onClick={() =>
+                                              setExpandedScheduleIds((prev) => {
+                                                const next = new Set(prev);
+                                                if (next.has(rowId)) next.delete(rowId);
+                                                else next.add(rowId);
+                                                return next;
+                                              })
+                                            }
+                                          >
+                                            {expanded ? "הסתר נמענים" : "הצג נמענים"}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="us-btn us-btn--ghost"
+                                            onClick={() => focusScheduledRecipients(row, focusFilter)}
+                                          >
+                                            סנן ברשימה
+                                          </button>
+                                          {row.status === "PENDING" ? (
+                                            <button
+                                              type="button"
+                                              className="us-btn us-btn--ghost il-bulk-schedule-cancel"
+                                              disabled={cancellingScheduleId === row.id}
+                                              onClick={() => cancelScheduledBroadcast(row.id)}
+                                            >
+                                              {cancellingScheduleId === row.id
+                                                ? "מבטל…"
+                                                : "ביטול תזמון"}
+                                            </button>
+                                          ) : null}
+                                        </div>
+                                      </td>
+                                    </tr>
+                                    {expanded ? (
+                                      <tr className="il-bulk-schedule-recipients-row">
+                                        <td colSpan={6}>
+                                          <div className="il-bulk-schedule-recipients">
+                                            <p>
+                                              נמענים בתזמון זה ({recipientIds.length}):
+                                            </p>
+                                            <ul>
+                                              {recipientIds.map((guestId) => (
+                                                <li key={guestId}>
+                                                  {guestNameById.get(guestId) || guestId}
+                                                </li>
+                                              ))}
+                                            </ul>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    ) : null}
+                                  </Fragment>
+                                );
+                              })}
                             </tbody>
                           </table>
                         </div>
@@ -3291,6 +3527,30 @@ export default function ClientDashboardPage() {
               נבחרו <strong>{selectedCount}</strong> מוזמנים
             </p>
             <div className="il-bulk-action-bar-actions">
+              <div className="il-bulk-status-change il-bulk-category-change" role="group" aria-label="שינוי קטגוריה גורף">
+                <GuestCategoryField
+                  id="bulk-guest-category"
+                  label="קטגוריה"
+                  value={bulkCategoryValue}
+                  options={categoryOptions}
+                  selectClassName="il-bulk-status-change__select"
+                  inputClassName="il-bulk-status-change__select"
+                  onChange={(next) => {
+                    setBulkCategoryValue(next);
+                    setBulkCategoryPicked(true);
+                  }}
+                />
+                <button
+                  className="us-btn il-bulk-send-btn"
+                  type="button"
+                  onClick={applyBulkCategory}
+                  disabled={bulkCategorySaving || !bulkCategoryPicked}
+                >
+                  {bulkCategorySaving
+                    ? "מעדכן…"
+                    : `העבר קטגוריה ל-${selectedCount} מסומנים`}
+                </button>
+              </div>
               {isAdminImpersonating ? (
                 <div className="il-bulk-status-change" role="group" aria-label="שינוי סטטוס גורף">
                   <label className="il-bulk-status-change__label" htmlFor="bulk-guest-status">
@@ -3336,7 +3596,15 @@ export default function ClientDashboardPage() {
               >
                 מחק {selectedCount} מוזמנים
               </button>
-              <button className="us-btn" type="button" onClick={() => setSelectedGuestIds(new Set())}>
+              <button
+                className="us-btn"
+                type="button"
+                onClick={() => {
+                  setSelectedGuestIds(new Set());
+                  setBulkCategoryValue("");
+                  setBulkCategoryPicked(false);
+                }}
+              >
                 ביטול בחירה
               </button>
             </div>

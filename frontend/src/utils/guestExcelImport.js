@@ -14,6 +14,16 @@ export function isValidIsraeliMobilePhone(phone) {
   return /^05\d{8}$/.test(normalized);
 }
 
+/** Israeli mobile or landline after normalize (Excel often drops leading 0 from 03…). */
+export function isValidIsraeliPhone(phone) {
+  const normalized = normalizeIsraeliPhone(phone);
+  return (
+    /^05\d{8}$/.test(normalized) ||
+    /^0[2-489]\d{7}$/.test(normalized) ||
+    /^07\d{8}$/.test(normalized)
+  );
+}
+
 export function hasUsablePhoneDigits(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
   return digits.length >= 7;
@@ -195,7 +205,7 @@ export function parseExcelGuestRows(rows) {
         );
         return;
       }
-      if (!isValidIsraeliMobilePhone(mapped.phone)) {
+      if (!isValidIsraeliPhone(mapped.phone)) {
         warningRows.push(makeFailedRow(rowNumber, mapped.fullName, NON_ISRAELI_PHONE_WARNING));
       }
       seenPhones.set(mapped.phone, rowNumber);
@@ -262,7 +272,7 @@ export function parseExcelGuestRows(rows) {
       return;
     }
 
-    if (!isValidIsraeliMobilePhone(storedPhone)) {
+    if (!isValidIsraeliPhone(storedPhone)) {
       warningRows.push(makeFailedRow(rowNumber, fullName, NON_ISRAELI_PHONE_WARNING));
     }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   Armchair,
@@ -96,6 +96,7 @@ export default function HostessPage() {
   const [guests, setGuests] = useState([]);
   const [tables, setTables] = useState([]);
   const [query, setQuery] = useState("");
+  const searchInputRef = useRef(null);
   const [canSendTableWhatsApp, setCanSendTableWhatsApp] = useState(false);
   const [arriveModal, setArriveModal] = useState(null);
   const [checkInGuest, setCheckInGuest] = useState(null);
@@ -139,6 +140,19 @@ export default function HostessPage() {
 
   const showToast = (message, { tone = "success", autoDismiss = true, durationMs = 3200 } = {}) => {
     setToast({ message, tone, autoDismiss, durationMs });
+  };
+
+  const clearSearchAndFocus = () => {
+    setQuery("");
+    window.requestAnimationFrame(() => {
+      searchInputRef.current?.focus?.();
+      searchInputRef.current?.select?.();
+    });
+  };
+
+  const closeArriveModal = () => {
+    setArriveModal(null);
+    clearSearchAndFocus();
   };
 
   const filteredGuests = useMemo(() => {
@@ -229,6 +243,7 @@ export default function HostessPage() {
         )
       );
       setCheckInGuest(null);
+      setQuery("");
       setArriveModal({
         fullName: guest.fullName,
         tableLabel: data.tableLabel || guest.tableLabel || "",
@@ -424,6 +439,7 @@ export default function HostessPage() {
             <label className="il-hostess-search">
               <Search size={16} aria-hidden="true" />
               <input
+                ref={searchInputRef}
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -436,7 +452,7 @@ export default function HostessPage() {
                   type="button"
                   className="il-hostess-search__clear"
                   aria-label="נקה חיפוש"
-                  onClick={() => setQuery("")}
+                  onClick={clearSearchAndFocus}
                 >
                   <X size={16} aria-hidden="true" />
                 </button>
@@ -654,7 +670,7 @@ export default function HostessPage() {
       ) : null}
 
       {arriveModal ? (
-        <div className="us-modal-backdrop" role="presentation" onClick={() => setArriveModal(null)}>
+        <div className="us-modal-backdrop" role="presentation" onClick={closeArriveModal}>
           <div
             className="us-modal-card il-hostess-modal il-hostess-modal--arrive"
             role="dialog"
@@ -686,6 +702,7 @@ export default function HostessPage() {
                           phone: arriveModal.phone || ""
                         };
                         setArriveModal(null);
+                        setQuery("");
                         openWhatsAppFlow(guest);
                       }}
                     >
@@ -712,6 +729,7 @@ export default function HostessPage() {
                       attendeesCount: 1
                     };
                     setArriveModal(null);
+                    setQuery("");
                     openSeatModal(guest);
                   }}
                 >
@@ -722,7 +740,7 @@ export default function HostessPage() {
               <button
                 className="il-hostess-btn il-hostess-btn--outline"
                 type="button"
-                onClick={() => setArriveModal(null)}
+                onClick={closeArriveModal}
               >
                 סגירה
               </button>

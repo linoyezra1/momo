@@ -16,7 +16,17 @@ export function normalizePhone(phone) {
 
   value = value.replace(/\D/g, "");
 
+  // Excel often strips the leading 0 from Israeli numbers stored as numeric cells.
+  // Mobile: 05XXXXXXXX → 5XXXXXXXX (9 digits)
   if (value.startsWith("5") && value.length === 9) {
+    value = `0${value}`;
+  }
+  // Landline area codes 02/03/04/08/09 → 8 digits after Excel drops the 0 (e.g. 03… → 3xxxxxxx)
+  else if (/^[23489]\d{7}$/.test(value)) {
+    value = `0${value}`;
+  }
+  // 07x landlines/special → 9 digits after Excel drops the 0
+  else if (value.startsWith("7") && value.length === 9) {
     value = `0${value}`;
   }
 

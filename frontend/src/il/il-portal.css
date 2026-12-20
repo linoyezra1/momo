@@ -1517,7 +1517,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1rem;
-  width: min(96vw, 42rem);
+  width: min(96vw, 56rem);
   padding: 0.85rem 1rem;
   border-radius: 0.75rem;
   border: 1px solid #b8962e;
@@ -1564,6 +1564,20 @@
   background: #fff;
   font: inherit;
   font-size: 0.88rem;
+}
+
+.il-bulk-category-change {
+  align-items: flex-end;
+}
+
+.il-bulk-category-change .il-guest-category-field {
+  min-width: 11rem;
+}
+
+.il-bulk-category-change .il-guest-category-field .us-field-label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #6b4a2f;
 }
 
 .il-bulk-action-bar-actions .us-btn {
@@ -2189,6 +2203,52 @@
 .il-bulk-schedule-status--failed {
   background: #fee2e2;
   color: #991b1b;
+}
+
+.il-bulk-schedule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.il-bulk-schedule-error {
+  margin-top: 0.25rem;
+  max-width: 14rem;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: #b91c1c;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.il-bulk-schedule-recipients-row td {
+  background: #f8fafc;
+}
+
+.il-bulk-schedule-recipients {
+  text-align: right;
+}
+
+.il-bulk-schedule-recipients p {
+  margin: 0 0 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.il-bulk-schedule-recipients ul {
+  margin: 0;
+  padding: 0 1.1rem 0 0;
+  columns: 2;
+  gap: 1rem;
+  font-size: 0.82rem;
+}
+
+@media (max-width: 640px) {
+  .il-bulk-schedule-recipients ul {
+    columns: 1;
+  }
 }
 
 .il-bulk-schedule-cancel {
