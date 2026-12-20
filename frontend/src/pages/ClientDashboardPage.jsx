@@ -1027,6 +1027,12 @@ export default function ClientDashboardPage() {
     setShowBulkWhatsApp(false);
   };
 
+  const openBulkWhatsAppForAll = () => {
+    if (!guests.length) return;
+    setSelectedGuestIds(new Set(guests.map((guest) => guest._id)));
+    openBulkWhatsApp();
+  };
+
   const cancelScheduledBroadcast = async (scheduleId) => {
     const confirmed = window.confirm("לבטל את התזמון? השליחה לא תתבצע.");
     if (!confirmed) return;
@@ -1976,11 +1982,16 @@ export default function ClientDashboardPage() {
               <button
                 className="us-btn il-broadcast-cta"
                 type="button"
-                onClick={openBulkWhatsApp}
-                disabled={!selectedCount}
-                title={!selectedCount ? "יש לבחור מוזמנים מהטבלה לפני שליחה בתפוצה" : undefined}
+                onClick={() =>
+                  document.getElementById("il-guest-broadcast-panel")?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start"
+                  })
+                }
+                disabled={!guests.length}
+                title={!guests.length ? "אין מוזמנים לשליחה" : undefined}
               >
-                שליחה בתפוצה רחבה
+                שליחת הודעות
               </button>
 
               <div className="il-actions-menu" ref={actionsMenuRef}>
@@ -2260,6 +2271,81 @@ export default function ClientDashboardPage() {
               <span>בחר הכל ({filteredGuests.length})</span>
             </label>
           </div>
+        </div>
+
+        <div className="il-guest-action-panels" dir="rtl">
+          <section
+            id="il-guest-broadcast-panel"
+            className="il-guest-action-card il-guest-action-card--send"
+            aria-labelledby="il-guest-broadcast-title"
+          >
+            <div className="il-guest-action-card__head">
+              <h2 id="il-guest-broadcast-title">שליחת הודעות</h2>
+              <p>שליחה לכל המוזמנים, או רק למי שמסומן בטבלה.</p>
+            </div>
+            <div className="il-guest-action-card__actions">
+              <button
+                className="us-btn il-broadcast-cta"
+                type="button"
+                onClick={openBulkWhatsAppForAll}
+                disabled={!guests.length}
+              >
+                שלח הודעה לכולם
+                {guests.length ? ` (${guests.length})` : ""}
+              </button>
+              <button
+                className="us-btn il-broadcast-cta il-broadcast-cta--secondary"
+                type="button"
+                onClick={openBulkWhatsApp}
+                disabled={!selectedCount}
+                title={!selectedCount ? "יש לסמן מוזמנים בטבלה" : undefined}
+              >
+                {selectedCount
+                  ? `שלח למסומנים (${selectedCount})`
+                  : "שלח למסומנים"}
+              </button>
+            </div>
+          </section>
+
+          <section
+            className="il-guest-action-card il-guest-action-card--category"
+            aria-labelledby="il-guest-category-title"
+          >
+            <div className="il-guest-action-card__head">
+              <h2 id="il-guest-category-title">קיבוץ וקטגוריות</h2>
+              <p>
+                {selectedCount
+                  ? `שיוך קטגוריה ל-${selectedCount} מוזמנים מסומנים — קיימת או חדשה.`
+                  : "סמנו מוזמנים בטבלה כדי לשייך אותם לקטגוריה."}
+              </p>
+            </div>
+            <div className="il-guest-action-card__category">
+              <GuestCategoryField
+                id="bulk-guest-category"
+                label="קטגוריה"
+                value={bulkCategoryValue}
+                options={categoryOptions}
+                selectClassName="us-field-input"
+                inputClassName="us-field-input"
+                onChange={(next) => {
+                  setBulkCategoryValue(next);
+                  setBulkCategoryPicked(true);
+                }}
+              />
+              <button
+                className="us-btn us-btn--primary"
+                type="button"
+                onClick={applyBulkCategory}
+                disabled={!selectedCount || bulkCategorySaving || !bulkCategoryPicked}
+              >
+                {bulkCategorySaving
+                  ? "מעדכן…"
+                  : selectedCount
+                    ? `העבר קטגוריה ל-${selectedCount} מסומנים`
+                    : "העבר קטגוריה"}
+              </button>
+            </div>
+          </section>
         </div>
 
         <div className="us-table-wrap">
@@ -2683,12 +2769,23 @@ export default function ClientDashboardPage() {
               type="button"
               onClick={() => {
                 setMobileActionsOpen(false);
+                openBulkWhatsAppForAll();
+              }}
+              disabled={!guests.length}
+            >
+              <Users size={16} aria-hidden="true" />
+              שלח הודעה לכולם
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileActionsOpen(false);
                 openBulkWhatsApp();
               }}
               disabled={!selectedCount}
             >
               <Users size={16} aria-hidden="true" />
-              שליחה בתפוצה רחבה
+              שלח למסומנים
             </button>
             <button
               type="button"
@@ -3527,30 +3624,6 @@ export default function ClientDashboardPage() {
               נבחרו <strong>{selectedCount}</strong> מוזמנים
             </p>
             <div className="il-bulk-action-bar-actions">
-              <div className="il-bulk-status-change il-bulk-category-change" role="group" aria-label="שינוי קטגוריה גורף">
-                <GuestCategoryField
-                  id="bulk-guest-category"
-                  label="קטגוריה"
-                  value={bulkCategoryValue}
-                  options={categoryOptions}
-                  selectClassName="il-bulk-status-change__select"
-                  inputClassName="il-bulk-status-change__select"
-                  onChange={(next) => {
-                    setBulkCategoryValue(next);
-                    setBulkCategoryPicked(true);
-                  }}
-                />
-                <button
-                  className="us-btn il-bulk-send-btn"
-                  type="button"
-                  onClick={applyBulkCategory}
-                  disabled={bulkCategorySaving || !bulkCategoryPicked}
-                >
-                  {bulkCategorySaving
-                    ? "מעדכן…"
-                    : `העבר קטגוריה ל-${selectedCount} מסומנים`}
-                </button>
-              </div>
               {isAdminImpersonating ? (
                 <div className="il-bulk-status-change" role="group" aria-label="שינוי סטטוס גורף">
                   <label className="il-bulk-status-change__label" htmlFor="bulk-guest-status">
@@ -3582,13 +3655,6 @@ export default function ClientDashboardPage() {
                   </button>
                 </div>
               ) : null}
-              <button
-                className="us-btn il-bulk-send-btn"
-                type="button"
-                onClick={openBulkWhatsApp}
-              >
-                שלח הודעה ל-{selectedCount} מוזמנים מסומנים
-              </button>
               <button
                 className="us-btn il-btn-danger"
                 type="button"
