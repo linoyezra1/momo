@@ -3255,9 +3255,7 @@ export default function ClientDashboardPage() {
                 <div>
                   <div className="il-bulk-whatsapp-editor-head">
                     <label className="us-field-label" htmlFor="wa-welcome-paragraph">
-                      {isConferenceEventType(eventInfo?.eventType)
-                        ? "תצוגת הודעת ההזמנה"
-                        : "עריכת הודעת ההזמנה"}
+                      עריכת הודעת ההזמנה
                     </label>
                     {inviteCopySaveState === "saving" ? (
                       <span className="il-bulk-whatsapp-save-hint">שומר…</span>
@@ -3276,7 +3274,6 @@ export default function ClientDashboardPage() {
                     onChange={onInviteCopyChange}
                     event={eventInfo || {}}
                     templateId={eventInfo?.whatsappInviteTemplate || ""}
-                    conferenceMode={isConferenceEventType(eventInfo?.eventType)}
                   />
                 </div>
                 <p className="il-bulk-whatsapp-selected">

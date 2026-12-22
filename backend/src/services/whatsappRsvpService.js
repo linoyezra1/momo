@@ -5,13 +5,9 @@ import { publishDashboardEvent } from "./dashboardEvents.js";
 import { recordGuestSelfUpdate } from "./guestAuditService.js";
 import { normalizePhone, resolveSourceAfterSelfRsvp } from "../utils/guestPhone.js";
 import {
-  buildConferenceContentVariables,
   buildTwilioContentVariables,
-  CONFERENCE_RSVP_CONTENT_SID_DEFAULT,
-  resolveConferenceContentSid,
   resolveEventCoverMediaPath,
   toWhatsAppCoverMediaVariable,
-  sendConferenceInviteWhatsApp,
   sendTwilioWhatsAppMessage,
   toTwilioWhatsAppAddress
 } from "../utils/twilioWhatsApp.js";
@@ -34,7 +30,6 @@ import {
   resolveWhatsAppInviteParagraphs,
   toTemplateEventDetailsVariable
 } from "../utils/whatsappInviteCopy.js";
-import { isConferenceEventType } from "../utils/eventTypeWording.js";
 import { guestMessageName } from "../utils/guestMessageName.js";
 import {
   STATUS_HISTORY_LABELS,
@@ -49,7 +44,6 @@ const RSVP_NO_TEXT = "לצערי לא אוכל";
 const RSVP_NO_CONFERENCE_TEXT = "לא אוכל להגיע";
 const RSVP_MAYBE_TEXT = "עדיין לא יודע";
 const CONTENT_SID_DEFAULTS = {
-  TWILIO_CONFERENCE_RSVP_CONTENT_SID: CONFERENCE_RSVP_CONTENT_SID_DEFAULT,
   TWILIO_RSVP_YES_FOLLOWUP_CONTENT_SID: "HX206e8cf197078c26f5258f7799471d9a",
   TWILIO_RSVP_DECLINED_FOLLOWUP_CONTENT_SID: "HX3da07cfd53de307aac93c12cd440e61a",
   TWILIO_RSVP_MAYBE_FOLLOWUP_CONTENT_SID: "HXc9ad6f35c5a025091c86fb9c699aa2a4"
@@ -58,9 +52,6 @@ const ASK_GUEST_COUNT_TEXT =
   "איזה כיף! כמה תהיו בבקשה? (נא להשיב במספר בלבד, לדוגמה: 2)";
 
 function requireContentSid(envName) {
-  if (envName === "TWILIO_CONFERENCE_RSVP_CONTENT_SID") {
-    return resolveConferenceContentSid();
-  }
   const sid = String(process.env[envName] || CONTENT_SID_DEFAULTS[envName] || "").trim();
   if (!sid.startsWith("HX")) {
     throw new Error(`${envName} must be configured with a Twilio Content SID starting with HX`);
@@ -262,15 +253,6 @@ async function resolveGuestTableNumberLabel(guest) {
 }
 
 function buildPremiumInviteVariables({ guest, event, userId, origin, templateId, tableNumber }) {
-  if (isConferenceEventType(event?.eventType)) {
-    return buildConferenceContentVariables(
-      guestMessageName(guest.fullName || guest.name, {
-        firstNameOnly: event?.guestFirstNameOnly === true,
-        fallback: "משקיע/ה יקר/ה"
-      })
-    );
-  }
-
   const defaults = buildWhatsAppTemplateDefaults({ event, eventId: userId, origin });
   const paragraphs = resolveWhatsAppInviteParagraphs(event);
   const routing = resolveInviteTemplateRouting({
@@ -339,23 +321,6 @@ async function sendContentTemplate({ guest, contentSid }) {
 }
 
 async function sendPremiumMainTemplate({ guest, event, origin }) {
-  if (isConferenceEventType(event?.eventType)) {
-    console.log(
-      `[Twilio][diag-63028][rsvp-reinvite] eventType=${JSON.stringify(event?.eventType)} ` +
-        `→ conference Card (invite template ignored)`
-    );
-    return sendConferenceInviteWhatsApp({
-      to: toTwilioWhatsAppAddress(guest.phone),
-      guestName: guestMessageName(guest.fullName || guest.name, {
-        firstNameOnly: event?.guestFirstNameOnly === true,
-        fallback: "משקיע/ה יקר/ה"
-      }),
-      userId: guest.userId,
-      recipientPhone: guest.phone,
-      guestId: guest._id
-    });
-  }
-
   const routing = resolveInviteTemplateRouting(event);
   console.log(
     `[Twilio][rsvp-reinvite] templateId=${routing.templateId} contentSid=${routing.contentSid}`

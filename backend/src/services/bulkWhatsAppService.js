@@ -4,11 +4,9 @@ import SeatingLayout from "../models/SeatingLayout.js";
 import {
   buildConferenceContentVariables,
   buildTwilioContentVariables,
-  CONFERENCE_RSVP_CONTENT_SID_DEFAULT,
   fetchTwilioContentTemplate,
   isConferenceContentSid,
   isTwilioConfigured,
-  logTwilioContentApprovalDiagnostics,
   logTwilioContentSidEnvSnapshot,
   resolveConferenceContentSid,
   resolveEventCoverMediaPath,
@@ -34,37 +32,14 @@ import {
   resolveWhatsAppInviteParagraphs,
   toTemplateEventDetailsVariable
 } from "../utils/whatsappInviteCopy.js";
-import { getDefaultWelcomeParagraph, isConferenceEventType } from "../utils/eventTypeWording.js";
+import { getDefaultWelcomeParagraph } from "../utils/eventTypeWording.js";
 import { guestMessageName } from "../utils/guestMessageName.js";
 /**
  * Template SID routing for bulk invite send.
- * Conference ALWAYS wins; otherwise use event.whatsappInviteTemplate (with legacy boolean fallback).
+ * Always use event.whatsappInviteTemplate (with legacy boolean fallback).
  */
 function resolveInviteContentRouting(event) {
   const eventType = event?.eventType ?? null;
-  const conference = isConferenceEventType(eventType);
-
-  if (conference) {
-    const envRaw = String(process.env.TWILIO_CONFERENCE_RSVP_CONTENT_SID || "").trim();
-    const fromEnv = envRaw.startsWith("HX");
-    return {
-      eventType,
-      templateId: "conference",
-      premiumButtonsEnabled: false,
-      premiumCardEnabled: false,
-      conference: true,
-      contentSid: fromEnv ? envRaw : CONFERENCE_RSVP_CONTENT_SID_DEFAULT,
-      sidSource: fromEnv
-        ? "env:TWILIO_CONFERENCE_RSVP_CONTENT_SID"
-        : "default:CONFERENCE_RSVP_CONTENT_SID_DEFAULT",
-      templateKeys: ["1"],
-      fieldKeyMap: { guestName: "1" },
-      requiresCoverMedia: false,
-      includesRsvpLink: false,
-      buttonsAffectsRouting: false
-    };
-  }
-
   const invite = resolveInviteTemplateRouting(event);
   return {
     eventType,
@@ -95,12 +70,6 @@ function logInviteTemplateRouting(routing) {
       `requiresCover=${routing.requiresCoverMedia} ` +
       `includesRsvpLink=${routing.includesRsvpLink}`
   );
-  if (routing.conference) {
-    console.log(
-      "[Twilio][template-routing] NOTE: Admin WhatsApp template selection ignored — " +
-        "כנס always uses conference Card SID."
-    );
-  }
 }
 
 function normalizePaymentCode(rawCode) {
@@ -230,7 +199,6 @@ async function sendToInvitee({
   userId,
   paragraphs,
   event,
-  conferenceMode = false,
   mediaVariableMode = "path",
   tableNumber
 }) {
@@ -247,14 +215,14 @@ async function sendToInvitee({
   }
 
   try {
-    if (conferenceMode || isConferenceContentSid(contentSid)) {
+    if (isConferenceContentSid(contentSid)) {
       const guestName = guestMessageName(invitee.name || invitee.fullName, {
         firstNameOnly: event?.guestFirstNameOnly === true,
         fallback: "משקיע/ה יקר/ה"
       });
       console.log(
         `[Twilio][diag-63028][invitee] path=sendConferenceInviteWhatsApp ` +
-          `name=${guestName} phone=${invitee.phone} conferenceMode=${conferenceMode} ` +
+          `name=${guestName} phone=${invitee.phone} ` +
           `passedContentSid=${contentSid} resolvedConferenceSid=${resolveConferenceContentSid()}`
       );
       const created = await sendConferenceInviteWhatsApp({
@@ -351,10 +319,9 @@ async function sendToInvitee({
     try {
       console.error("[Twilio] template keys:", templateKeys?.join(", ") || "unknown");
       console.error("[Twilio] contentSid:", contentSid);
-      console.error("[Twilio] conferenceMode:", conferenceMode);
       console.error(
         "[Twilio] contentVariables payload:",
-        conferenceMode || isConferenceContentSid(contentSid)
+        isConferenceContentSid(contentSid)
           ? buildConferenceContentVariables(invitee.name || invitee.fullName || "משקיע/ה יקר/ה")
           : "(non-conference)"
       );
@@ -475,7 +442,7 @@ export async function sendBulkWhatsApp({
       };
     }
 
-    if (!routing.conference && !String(routing.contentSid || "").startsWith("HX")) {
+    if (!String(routing.contentSid || "").startsWith("HX")) {
       return {
         status: 503,
         body: {
@@ -505,7 +472,6 @@ export async function sendBulkWhatsApp({
       origin
     });
     const paragraphs = resolveWhatsAppInviteParagraphs(event);
-    const conferenceMode = routing.conference;
     const contentSid = routing.contentSid;
     let templateKeys = routing.templateKeys;
     let fieldKeyMap = routing.fieldKeyMap;
@@ -516,37 +482,29 @@ export async function sendBulkWhatsApp({
       `[Twilio][diag-63028][bulk-send] userId=${userId || "?"} ` +
         `eventTypeRaw=${JSON.stringify(event?.eventType)} ` +
         `templateId=${routing.templateId} ` +
-        `isConference=${conferenceMode} ` +
         `selectedSid=${contentSid} sidSource=${routing.sidSource} ` +
         `expectedKeys=[${templateKeys.join(",")}] ` +
         `inviteeCount=${invitees.length}`
     );
 
-    if (conferenceMode) {
+    try {
+      const templateMeta = await fetchTwilioContentTemplate(contentSid);
+      const shape = templateMeta.shape || {};
       console.log(
-        `[Twilio] Conference Card template locked to SID=${contentSid} variables=1 only (static media in template)`
+        `[Twilio][card-shape] template=${routing.templateId} friendly=${templateMeta.friendlyName} ` +
+          `media=${JSON.stringify(shape.media || [])} buttons=${JSON.stringify(shape.buttons || [])} ` +
+          `bodyKeys=${(shape.bodyKeys || []).join(",") || "-"} ` +
+          `snippets=${JSON.stringify(shape.snippets || [])}`
       );
-      await logTwilioContentApprovalDiagnostics(contentSid, "bulk-send-conference");
-    } else {
-      try {
-        const templateMeta = await fetchTwilioContentTemplate(contentSid);
-        const shape = templateMeta.shape || {};
-        console.log(
-          `[Twilio][card-shape] template=${routing.templateId} friendly=${templateMeta.friendlyName} ` +
-            `media=${JSON.stringify(shape.media || [])} buttons=${JSON.stringify(shape.buttons || [])} ` +
-            `bodyKeys=${(shape.bodyKeys || []).join(",") || "-"} ` +
-            `snippets=${JSON.stringify(shape.snippets || [])}`
-        );
-        console.log(
-          `[Twilio] Using template "${templateMeta.friendlyName}" (${contentSid}) ` +
-            `registry=${routing.templateId} variables: ${templateKeys.join(", ")}`
-        );
-      } catch (templateError) {
-        console.warn(
-          `[Twilio] Could not fetch content template metadata, using default keys ${templateKeys.join(", ")}:`,
-          templateError?.message || templateError
-        );
-      }
+      console.log(
+        `[Twilio] Using template "${templateMeta.friendlyName}" (${contentSid}) ` +
+          `registry=${routing.templateId} variables: ${templateKeys.join(", ")}`
+      );
+    } catch (templateError) {
+      console.warn(
+        `[Twilio] Could not fetch content template metadata, using default keys ${templateKeys.join(", ")}:`,
+        templateError?.message || templateError
+      );
     }
 
     const needsTableNumber = Boolean(fieldKeyMap?.tableNumber);
@@ -582,7 +540,6 @@ export async function sendBulkWhatsApp({
           userId,
           paragraphs,
           event,
-          conferenceMode,
           mediaVariableMode,
           tableNumber: needsTableNumber
             ? tableLabelById.get(invitee.seatingTableId) ||

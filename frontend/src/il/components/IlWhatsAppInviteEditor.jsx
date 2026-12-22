@@ -59,8 +59,7 @@ export default function IlWhatsAppInviteEditor({
   value,
   onChange,
   event = null,
-  templateId: templateIdProp = "",
-  conferenceMode = false
+  templateId: templateIdProp = ""
 }) {
   const welcome = value?.welcomeParagraph ?? "";
   const eventDetails = value?.eventDetailsParagraph ?? "";
@@ -85,38 +84,6 @@ export default function IlWhatsAppInviteEditor({
       [key]: nextValue
     });
   };
-
-  if (conferenceMode) {
-    return (
-      <div className="il-wa-phone" dir="rtl">
-        <div className="il-wa-phone-chrome" aria-hidden="true">
-          <span className="il-wa-phone-dot" />
-          <span className="il-wa-phone-title">תצוגת הודעה</span>
-        </div>
-        <div className="il-wa-chat">
-          <div className="il-wa-bubble" role="group" aria-label="הודעת הזמנה לכנס בוואטסאפ">
-            <p className="il-wa-locked" style={{ fontWeight: 600 }}>
-              כנס המשקיעים של ברק פיננסים
-            </p>
-            <p className="il-wa-locked">
-              שלום <span className="il-wa-token">[שם המשתתף]</span>,
-            </p>
-            <p className="il-wa-locked">תוכן ההודעה והתמונה קבועים בתבנית המאושרת.</p>
-            <div className="il-wa-quick-replies" aria-hidden="true">
-              <span>כן, אני אגיע!</span>
-              <span>לא אוכל להגיע</span>
-            </div>
-            <div className="il-wa-meta" aria-hidden="true">
-              <span className="il-wa-time">עכשיו</span>
-              <span className="il-wa-ticks" title="נשלח">
-                ✓✓
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="il-wa-phone" dir="rtl">

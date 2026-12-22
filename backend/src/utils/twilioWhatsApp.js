@@ -123,7 +123,7 @@ export function resolvePremiumWeddingCardContentSid() {
 
 const CONFERENCE_GUEST_NAME_FALLBACK = "משקיע/ה יקר/ה";
 
-/** Approved WhatsApp Card SID: barak_finance_conference_qr (כנס only). */
+/** Approved WhatsApp Card SID: barak_finance_conference_qr. */
 export const CONFERENCE_RSVP_CONTENT_SID_DEFAULT = "HX9d0b8803b34c2ab350ccc213c7d1dd87";
 /** Previous Card SIDs (keep recognizing for in-flight / old env). */
 const CONFERENCE_RSVP_CONTENT_SID_LEGACY_SIDS = [
