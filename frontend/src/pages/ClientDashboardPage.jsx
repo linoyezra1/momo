@@ -1988,8 +1988,8 @@ export default function ClientDashboardPage() {
                     block: "start"
                   })
                 }
-                disabled={!guests.length}
-                title={!guests.length ? "אין מוזמנים לשליחה" : undefined}
+                disabled={!selectedCount}
+                title={!selectedCount ? "יש לסמן מוזמנים בטבלה" : undefined}
               >
                 שליחת הודעות
               </button>
@@ -2273,80 +2273,72 @@ export default function ClientDashboardPage() {
           </div>
         </div>
 
-        <div className="il-guest-action-panels" dir="rtl">
-          <section
-            id="il-guest-broadcast-panel"
-            className="il-guest-action-card il-guest-action-card--send"
-            aria-labelledby="il-guest-broadcast-title"
-          >
-            <div className="il-guest-action-card__head">
-              <h2 id="il-guest-broadcast-title">שליחת הודעות</h2>
-              <p>שליחה לכל המוזמנים, או רק למי שמסומן בטבלה.</p>
-            </div>
-            <div className="il-guest-action-card__actions">
-              <button
-                className="us-btn il-broadcast-cta"
-                type="button"
-                onClick={openBulkWhatsAppForAll}
-                disabled={!guests.length}
-              >
-                שלח הודעה לכולם
-                {guests.length ? ` (${guests.length})` : ""}
-              </button>
-              <button
-                className="us-btn il-broadcast-cta il-broadcast-cta--secondary"
-                type="button"
-                onClick={openBulkWhatsApp}
-                disabled={!selectedCount}
-                title={!selectedCount ? "יש לסמן מוזמנים בטבלה" : undefined}
-              >
-                {selectedCount
-                  ? `שלח למסומנים (${selectedCount})`
-                  : "שלח למסומנים"}
-              </button>
-            </div>
-          </section>
+        {selectedCount > 0 ? (
+          <div className="il-guest-action-panels" dir="rtl">
+            <section
+              id="il-guest-broadcast-panel"
+              className="il-guest-action-card il-guest-action-card--send"
+              aria-labelledby="il-guest-broadcast-title"
+            >
+              <div className="il-guest-action-card__head">
+                <h2 id="il-guest-broadcast-title">שליחת הודעות</h2>
+                <p>שליחה לכל המוזמנים, או רק ל־{selectedCount} המסומנים.</p>
+              </div>
+              <div className="il-guest-action-card__actions">
+                <button
+                  className="us-btn il-broadcast-cta"
+                  type="button"
+                  onClick={openBulkWhatsAppForAll}
+                  disabled={!guests.length}
+                >
+                  שלח הודעה לכולם
+                  {guests.length ? ` (${guests.length})` : ""}
+                </button>
+                <button
+                  className="us-btn il-broadcast-cta il-broadcast-cta--secondary"
+                  type="button"
+                  onClick={openBulkWhatsApp}
+                >
+                  שלח למסומנים ({selectedCount})
+                </button>
+              </div>
+            </section>
 
-          <section
-            className="il-guest-action-card il-guest-action-card--category"
-            aria-labelledby="il-guest-category-title"
-          >
-            <div className="il-guest-action-card__head">
-              <h2 id="il-guest-category-title">קיבוץ וקטגוריות</h2>
-              <p>
-                {selectedCount
-                  ? `שיוך קטגוריה ל-${selectedCount} מוזמנים מסומנים — קיימת או חדשה.`
-                  : "סמנו מוזמנים בטבלה כדי לשייך אותם לקטגוריה."}
-              </p>
-            </div>
-            <div className="il-guest-action-card__category">
-              <GuestCategoryField
-                id="bulk-guest-category"
-                label="קטגוריה"
-                value={bulkCategoryValue}
-                options={categoryOptions}
-                selectClassName="us-field-input"
-                inputClassName="us-field-input"
-                onChange={(next) => {
-                  setBulkCategoryValue(next);
-                  setBulkCategoryPicked(true);
-                }}
-              />
-              <button
-                className="us-btn us-btn--primary"
-                type="button"
-                onClick={applyBulkCategory}
-                disabled={!selectedCount || bulkCategorySaving || !bulkCategoryPicked}
-              >
-                {bulkCategorySaving
-                  ? "מעדכן…"
-                  : selectedCount
-                    ? `העבר קטגוריה ל-${selectedCount} מסומנים`
-                    : "העבר קטגוריה"}
-              </button>
-            </div>
-          </section>
-        </div>
+            <section
+              className="il-guest-action-card il-guest-action-card--category"
+              aria-labelledby="il-guest-category-title"
+            >
+              <div className="il-guest-action-card__head">
+                <h2 id="il-guest-category-title">קיבוץ וקטגוריות</h2>
+                <p>שיוך קטגוריה ל-{selectedCount} מוזמנים מסומנים — קיימת או חדשה.</p>
+              </div>
+              <div className="il-guest-action-card__category">
+                <GuestCategoryField
+                  id="bulk-guest-category"
+                  label="קטגוריה"
+                  value={bulkCategoryValue}
+                  options={categoryOptions}
+                  selectClassName="us-field-input"
+                  inputClassName="us-field-input"
+                  onChange={(next) => {
+                    setBulkCategoryValue(next);
+                    setBulkCategoryPicked(true);
+                  }}
+                />
+                <button
+                  className="us-btn us-btn--primary"
+                  type="button"
+                  onClick={applyBulkCategory}
+                  disabled={bulkCategorySaving || !bulkCategoryPicked}
+                >
+                  {bulkCategorySaving
+                    ? "מעדכן…"
+                    : `העבר קטגוריה ל-${selectedCount} מסומנים`}
+                </button>
+              </div>
+            </section>
+          </div>
+        ) : null}
 
         <div className="us-table-wrap">
           <table className="us-guest-table">
